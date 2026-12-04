@@ -1,5 +1,5 @@
 const msg1 = `Delivered! 🚗✨
-Have a nice day!`;
+It was a pleasure shopping for you today. I hope you have a great week!`;
 
 const msg2 = `Delivered! 🚗✨
 Add me as a Favorite Shopper anytime so I can grab your future orders.
