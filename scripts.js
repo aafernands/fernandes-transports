@@ -12,6 +12,9 @@ const msg4 = `Quick update 🚗
 Running a few minutes behind but heading your way.
 Thank you for your patience.`;
 
+const msg5 = `Delivered! 🚗✨
+It was a pleasure shopping for you today. Happy Holidays! 🎄`;
+
 function copyMsg(text) {
   navigator.clipboard.writeText(text).then(() => {
     document.getElementById("status").innerText = "Copied — ready to paste";
