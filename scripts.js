@@ -17,7 +17,7 @@ It was a pleasure shopping for you today. Happy Holidays! 🎄`;
 
 function copyMsg(text) {
   navigator.clipboard.writeText(text).then(() => {
-    document.getElementById("status").innerText = "Copied — ready to paste";
+    document.getElementById("status").innerText = "Copied — ready to paste + {text}";
   });
 }
 
