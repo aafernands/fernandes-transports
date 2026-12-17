@@ -1,10 +1,7 @@
 # Fernandes Transports
-The original static delivery message helper remains at `index.html`. The business workspace preview lives at `business/index.html`; Vercel redirects the root to `/business/` while GitHub Pages can continue serving the original helper.
+The original static delivery message helper remains at `index.html`. The business workspace lives at `business/index.html`; Vercel redirects the root to `/business/` while GitHub Pages can continue serving the original helper.
 
-## Preview
-No live financial data, authentication credentials, or API secrets are included. Values intentionally display unavailable, not zero. Delivery message editing and copying works without a bank connection.
+## Banking
+The business dashboard signs in with the existing Fernandes Finances Firebase Google provider, using session-only authentication. The Vercel domain must be listed in Firebase Authentication authorized domains. All business bank data comes from the existing finance server's read-only business endpoint. The server verifies owner identity and projects only explicitly assigned business/tax accounts. No Plaid credentials or direct financial Firestore access are included in this project. Account reassignment and bank synchronization are managed in Fernandes Finances. Reload here reads saved snapshots; no duplicate Plaid connections are created. Posted transactions, pending indicators, business classification rules, and monthly cash reporting are shown. Tax setup, detailed rules editing and mileage remain future work or are managed in the finance app.
 
-## Next: secure business integration
-Use the existing Fernandes Finances Firebase-authenticated owner identity and Plaid backend. Expose a dedicated read-only endpoint that verifies the owner token and projects only server-assigned business accounts and posted business transactions; fail closed for unknown classifications. Exclude personal, unassigned and unrelated account metadata before responding. Do not give the public dashboard Plaid secrets or direct Firestore access to financial records. Use explicit origin allowlisting for the deployed business site. Owner draws and matched internal transfers must not inflate revenue or operating expenses. Keep bank linking and account assignment in the existing authenticated finances workspace until a scoped management API is ready.
-
-Vercel import: use Framework Preset Other, repository root, no environment variables for this preview. Do not place API credentials in public source.
+Vercel: framework Other, repository root, no environment variables for this app. Do not place API credentials in public source.

@@ -61,8 +61,46 @@ const pagesHTML={
  rules:()=>pending('rules','Transaction rules','Existing classification rules will be reused for eligible business transactions.'),
  tools:()=>'<div class="message-grid">'+messages.map(([label],i)=>'<section class="card message-card"><h2>'+label+'</h2><textarea id="message-'+i+'" aria-label="'+label+' message"></textarea><button class="copy" data-copy="'+i+'">'+icon('copy')+' Copy message</button><div class="status" id="status-'+i+'" role="status"></div></section>').join('')+'</div>'
 };
+const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=c=>Number.isFinite(c)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(c/100):'—';
+let live=null,authStatus='loading',authMessage='',selectedMonth='';
+const liveMetric=(title,id,value,note,primary=false)=>metric(title,id,note,primary).replace('class="amount">—','class="amount">'+money(value));
+const liveMetrics=()=>{const r=live.report, show=live.complete;return '<div class="stats">'+liveMetric('Available business cash','accounts',live.cashTotal,'Available balances',true)+liveMetric('Business income','income',show?r.revenue:null,'Classified posted income')+liveMetric('Operating expenses','expenses',show?r.operating:null,'Classified business outflows')+liveMetric('Operating result','profit',show?r.result:null,'Before taxes and owner draws')+'</div>';};
+const actualAccounts=()=>live.accounts.length?live.accounts.map(a=>'<div class="account">'+icon(a.role==='tax'?'reserve':'accounts')+'<div><h3>'+escapeHTML(a.name)+'</h3><small>'+escapeHTML(a.institution)+' · '+(a.role==='tax'?'Tax reserve':'Business')+'</small></div><strong>'+escapeHTML(a.currency==='USD'&&a.cash?money(a.available===null?null:Math.round(a.available*100)):'—')+'</strong></div>').join(''):empty('accounts','No explicitly assigned business accounts','In Fernandes Finances, assign Operating / business checking or Tax reserve to the relevant accounts, then reload here.');
+const breakdown=rows=>rows.length?table(['Category','Amount'],rows.map(r=>'<tr><td>'+escapeHTML(r.label)+'</td><td>'+money(r.cents)+'</td></tr>').join('')):empty('transactions','No classified activity','No matching posted activity in the saved snapshot.');
+const transactionRows=(limit)=>live.transactions.length?'<div class="transaction-list">'+live.transactions.slice(0,limit).map(r=>'<div class="transaction-row"><div><strong>'+escapeHTML(r.name)+'</strong><small>'+escapeHTML(r.date)+' · '+escapeHTML(r.account)+'</small><small>'+escapeHTML(r.category)+(r.pending?' · Pending':r.unread?' · New':'')+'</small></div><strong class="'+(r.amountCents>=0?'positive':'')+'">'+money(r.amountCents)+'</strong></div>').join('')+'</div>':empty('transactions','No transactions in this month','Sync your existing connections in Fernandes Finances to update this view.');
+const financeLink='<a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#banks">Manage accounts and sync in Fernandes Finances →</a>';
+const livePages={
+ overview:()=>liveMetrics()+'<div class="layout">'+card('Business accounts','accounts','Manage',actualAccounts())+card('Recent activity','transactions','Review',transactionRows(6))+'</div><div class="layout">'+card('Income by source','income','View sources',breakdown(live.report.income))+card('Tax reserve','taxes','Manage taxes','<div class="amount">'+money(live.reserveTotal)+'</div><p>Available in assigned tax reserve accounts</p>')+'</div>'+card('Quick tools',null,null,tools()),
+ accounts:()=>card('Business accounts',null,null,actualAccounts()+financeLink),
+ transactions:()=>card('Business transactions',null,null,transactionRows(100)+'<p>Showing up to 100 transactions for this month, including pending entries. Review and categorize in the existing finance app.</p>'+financeLink),
+ income:()=>card('Classified income sources',null,null,breakdown(live.report.income)),
+ expenses:()=>card('Classified operating expenses',null,null,breakdown(live.report.expenses)),
+ profit:()=>liveMetrics()+'<div class="layout">'+card('Revenue',null,null,breakdown(live.report.income))+card('Operating expenses',null,null,breakdown(live.report.expenses))+'</div>'+card('Other activity excluded from operating result',null,null,table(['Type','Amount'],[['Owner transfers out',live.report.ownerOut],['Owner transfers in',live.report.ownerIn],['Tax payments',live.report.tax],['Debt payments',live.report.debt],['Unclassified inflows',live.report.reviewIn],['Unclassified outflows',live.report.reviewOut]].map(([label,n])=>'<tr><td>'+label+'</td><td>'+money(n)+'</td></tr>').join(''))),
+ taxes:()=>'<div class="stats">'+liveMetric('Tax reserve balance','reserve',live.reserveTotal,'Available cash')+liveMetric('Tax payments','taxes',live.complete?live.report.tax:null,'Classified posted payments')+liveMetric('Transfers into reserve','income',live.complete?live.report.reserveIn:null,'Posted account transfers')+liveMetric('Transfers out of reserve','expenses',live.complete?live.report.reserveOut:null,'Posted account transfers')+'</div>'+card('Tax management',null,null,'<p>Bank activity only. Tax liability, payment records and reserve planning remain in Fernandes Finances.</p><a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#taxTracker">Open tax tracker →</a>'),
+ rules:()=>card('Transaction rules',null,null,'<p>Your saved business transaction rules are applied by the finance server. Create or edit those rules in Fernandes Finances.</p><a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#rules">Manage transaction rules →</a>')
+};
+function renderAuth(){
+ const controls=$('authControls'),notice=$('bankNotice');if(!controls||!notice)return;
+ const button=(action,label)=>'<button class="auth-button" data-auth="'+action+'">'+label+'</button>';
+ if(authStatus==='ready'&&live){
+   controls.innerHTML='<input type="month" id="businessMonth" aria-label="Selected month" value="'+escapeHTML(selectedMonth)+'">'+button('refresh','Reload')+button('logout','Sign out');
+   const stamp=live.asOf?new Date(live.asOf).toLocaleString():'No bank snapshot';
+   notice.innerHTML='<strong>Business accounts only</strong><span>Saved bank data: '+escapeHTML(stamp)+(live.complete?' · Reload reads saved snapshots. Sync in Fernandes Finances for new transactions.':' · Coverage incomplete; totals may be unavailable.')+'</span>';
+ }else if(authStatus==='loading'){
+   controls.innerHTML='<span class="preview"><span></span> Connecting</span>';
+   notice.innerHTML='<strong>Secure business workspace</strong><span>Restoring your session or loading saved business bank data…</span>';
+ }else{
+   controls.innerHTML=authStatus==='signedOut'?button('login','Sign in with Google'):button('refresh','Retry')+button('logout','Sign out');
+   notice.innerHTML='<strong>'+ (authStatus==='signedOut'?'Private business workspace':'Connection unavailable')+'</strong><span>'+escapeHTML(authMessage||(authStatus==='signedOut'?'Sign in to access business bank data. Delivery tools remain available.':'Retry the connection.'))+'</span>';
+ }
+}
+window.addEventListener('business-state',e=>{
+ const {status,data,message,month}=e.detail;authStatus=status;live=status==='ready'?data:null;authMessage=message||'';selectedMonth=month||'';
+ renderAuth();if(current!=='tools')render(false);
+});
 let current;
-function render(){
+function render(scroll=true){
  const requested=location.hash.slice(1);
  const page=pages.find(p=>p[0]===requested)||pages[0];
  current=page[0];
@@ -72,10 +110,10 @@ function render(){
  const mobileNames={overview:'Home',transactions:'Activity',profit:'P&L',tools:'Messages'};
  $('mobileNav').innerHTML=mobileIds.map(id=>navLink([id,mobileNames[id]],current)).join('')+'<button class="nav-btn'+(!mobileIds.includes(current)?' active':'')+'" id="openMore">'+icon('more')+'<span>More</span></button>';
  $('moreList').innerHTML=pages.filter(p=>!mobileIds.includes(p[0])).map(p=>navLink(p,current)).join('')+'<a class="nav-btn" href="https://alexworkspace.vercel.app/">← Alex Workspace</a>';
- $('content').innerHTML=pagesHTML[current]();
+ $('content').innerHTML=live&&livePages[current]?livePages[current]():pagesHTML[current]();
  if(current==='tools')messages.forEach((m,i)=>{$('message-'+i).value=m[1]});
  if($('moreDialog').open)$('moreDialog').close();
- window.scrollTo(0,0);
+ if(scroll)window.scrollTo(0,0);
 }
 $('closeMore').addEventListener('click',()=>$('moreDialog').close());
 document.addEventListener('click',async e=>{
@@ -85,4 +123,5 @@ document.addEventListener('click',async e=>{
  try{await navigator.clipboard.writeText(field.value);status.textContent='Copied — ready to paste.';}
  catch{field.focus();field.select();status.textContent='Select and copy the message manually.';}
 });
-window.addEventListener('hashchange',render);render();
+window.addEventListener('hashchange',()=>render());render();
+setTimeout(()=>{if(authStatus==='loading'&&!selectedMonth){authStatus='error';authMessage='Authentication did not initialize. Reload this page.';renderAuth();}},12000);
