@@ -6,15 +6,15 @@ const app=initializeApp({apiKey:"AIzaSyA1hOmbUtYsZ8aV6dFll-Q_kI7EO1U_6cU",authDo
 const auth=getAuth(app);
 const provider=new GoogleAuthProvider();
 provider.setCustomParameters({prompt:'select_account'});
-const endpoint='https://personal-finance-landing.vercel.app/api/business';
+const endpoint='https://fernandes-finances.vercel.app/api/business';
 const persistence=setPersistence(auth,browserSessionPersistence);
 let generation=0,controller=null,month=localMonth(),lastData=null,busy=false,polling=false;
 function localMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const emit=(status,data=null,message='')=>window.dispatchEvent(new CustomEvent('business-state',{detail:{status,data,message,month}}));
 function cancel(){generation++;controller?.abort();controller=null;}
-async function reload(action='businessSnapshot',fields={}){
+async function reload(action=location.hash==='#mileage'?'businessMileageRead':'businessSnapshot',fields={}){
  const mileageAction=['businessMileageRead','businessMileageSave','businessMileageImport'].includes(action);
- if(mileageAction&&!lastData)return;
+ if(mileageAction&&action!=='businessMileageRead'&&!lastData?.mileage)return;
  if(busy)return;
  const user=auth.currentUser;if(!user){lastData=null;emit('signedOut');return;}
  cancel();
@@ -29,10 +29,11 @@ async function reload(action='businessSnapshot',fields={}){
   if(g!==generation||auth.currentUser!==user)return;
   if(response.status===401||response.status===403){cancel();lastData=null;busy=false;await signOut(auth);emit('signedOut',null,'Access denied. Sign in with your authorized Google account.');return;}
   if(!response.ok)throw new Error(response.status===409?(mileageAction?'Mileage log changed in another session. Reload and preview again.':'Bank data changed in another session. Reload and try again.'):action==='businessMileageImport'?'Gridwise import could not be saved. No new records were confirmed. Reload before retrying.':'The requested business update could not be completed. Try again.');
-  lastData=mileageAction?{...previous,mileage:data.mileage}:data;busy=false;
+  lastData=mileageAction?{...(previous||{month,mileageOnly:true}),mileage:data.mileage}:data;busy=false;
   const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':action==='businessMileageSave'?'Mileage log saved.':action==='businessMileageImport'?'Gridwise import complete: '+data.importResult.imported+' saved, '+data.importResult.duplicates+' duplicate and '+data.importResult.overlaps+' overlapping rows skipped.':'';
   emit('ready',lastData,message);
   if(!mileageAction&&location.hash==='#mileage')reload('businessMileageRead');
+  else if(mileageAction&&location.hash!=='#mileage'&&lastData.mileageOnly)reload('businessSnapshot');
  }catch(e){if(g===generation&&e.name!=='AbortError'){busy=false;emit(previous?'ready':'error',previous,e.message||'Secure business data could not be loaded. Try again.');}}
  finally{if(g===generation)busy=false;}
 }
@@ -68,7 +69,7 @@ document.addEventListener('change',e=>{if(e.target.id==='businessMonth'&&/^20\d{
 persistence.then(()=>onAuthStateChanged(auth,user=>{if(user)reload();else{cancel();busy=false;lastData=null;emit('signedOut');}})).catch(()=>emit('error',null,'Secure authentication could not start. Refresh this page.'));
 
 // Quiet stored-snapshot refresh: no Plaid calls.
-function canPollTax(){return location.hash==='#taxes'&&document.visibilityState==='visible'&&!busy&&!!lastData&&!!auth.currentUser&&!document.querySelector('#businessTaxForm[data-dirty=true],dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]');}
+function canPollTax(){return location.hash==='#taxes'&&document.visibilityState==='visible'&&!busy&&!!lastData&&!lastData.mileageOnly&&!!auth.currentUser&&!document.querySelector('#businessTaxForm[data-dirty=true],dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]');}
 async function pollTax(){
  if(polling||!canPollTax())return;
  polling=true;const g=generation,user=auth.currentUser,selected=month;
@@ -88,6 +89,6 @@ window.addEventListener('focus',pollTax);
 window.addEventListener('hashchange',pollTax);
 document.addEventListener('visibilitychange',pollTax);
 
-window.addEventListener('hashchange',()=>{if(location.hash==='#mileage'&&lastData&&!busy&&!lastData.mileage)reload('businessMileageRead');});
+window.addEventListener('hashchange',()=>{if(busy||!auth.currentUser)return;if(location.hash==='#mileage'&&!lastData?.mileage)reload('businessMileageRead');else if(location.hash!=='#mileage'&&(!lastData||lastData.mileageOnly))reload('businessSnapshot');});
 
 window.addEventListener('business-gridwise-import',e=>{if(location.hash==='#mileage'&&!busy&&lastData?.mileage)reload('businessMileageImport',e.detail);});
