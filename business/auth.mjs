@@ -8,34 +8,47 @@ const provider=new GoogleAuthProvider();
 provider.setCustomParameters({prompt:'select_account'});
 const endpoint='https://personal-finance-landing.vercel.app/api/business';
 const persistence=setPersistence(auth,browserSessionPersistence);
-let generation=0,controller=null,month=localMonth();
+let generation=0,controller=null,month=localMonth(),lastData=null,busy=false;
 function localMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const emit=(status,data=null,message='')=>window.dispatchEvent(new CustomEvent('business-state',{detail:{status,data,message,month}}));
 function cancel(){generation++;controller?.abort();controller=null;}
-async function reload(){
+async function reload(action='businessSnapshot',fields={}){
+ if(busy)return;
+ const user=auth.currentUser;if(!user){lastData=null;emit('signedOut');return;}
  cancel();
- const user=auth.currentUser;if(!user){emit('signedOut');return;}
- const g=generation;controller=new AbortController();emit('loading');
+ const g=generation;controller=new AbortController();busy=true;
+ const previous=lastData?.month===month?lastData:null;
+ emit(previous?'working':'loading',previous,action==='businessSync'?'Syncing business banks…':action==='businessReview'?'Saving category…':action==='businessSeen'?'Marking transaction seen…':'Loading saved business data…');
  try{
   const token=await user.getIdToken();
-  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'businessSnapshot',month}),signal:controller.signal,cache:'no-store',credentials:'omit'});
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,month,...fields}),signal:controller.signal,cache:'no-store',credentials:'omit'});
   if(g!==generation||auth.currentUser!==user)return;
   const data=await response.json();
   if(g!==generation||auth.currentUser!==user)return;
-  if(response.status===401||response.status===403){cancel();await signOut(auth);emit('signedOut',null,'Access denied. Sign in with your authorized Google account.');return;}
-  if(!response.ok)throw new Error('Secure business data is unavailable. Try again or sync banks in Fernandes Finances.');
-  emit('ready',data);
- }catch(e){if(g===generation&&e.name!=='AbortError')emit('error',null,'Secure business data could not be loaded. Try again or sync banks in Fernandes Finances.');}
+  if(response.status===401||response.status===403){cancel();lastData=null;busy=false;await signOut(auth);emit('signedOut',null,'Access denied. Sign in with your authorized Google account.');return;}
+  if(!response.ok)throw new Error(response.status===409?'Bank data changed in another session. Reload and try again.':'The requested business update could not be completed. Try again.');
+  lastData=data;busy=false;
+  const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':'';
+  emit('ready',data,message);
+ }catch(e){if(g===generation&&e.name!=='AbortError'){busy=false;emit(previous?'ready':'error',previous,e.message||'Secure business data could not be loaded. Try again.');}}
+ finally{if(g===generation)busy=false;}
 }
 document.addEventListener('click',async e=>{
  const button=e.target.closest('[data-auth]');if(!button)return;
  const action=button.dataset.auth;
  if(action==='refresh'){await reload();return;}
- if(action==='logout'){cancel();emit('signedOut');try{await signOut(auth);}catch{emit('error',null,'Sign-out failed. Try again.');}return;}
+ if(action==='sync'){await reload('businessSync');return;}
+ if(action==='seen'){await reload('businessSeen',{reviewKey:button.dataset.reviewKey});return;}
+ if(action==='logout'){cancel();lastData=null;busy=false;emit('signedOut');try{await signOut(auth);}catch{emit('error',null,'Sign-out failed. Try again.');}return;}
  if(action==='login'){
   try{emit('loading');await persistence;await signInWithPopup(auth,provider);}
   catch(error){emit('signedOut',null,error.code==='auth/unauthorized-domain'?'Google sign-in requires the Fernandes Transports domain in Firebase Authorized domains.':'Google sign-in did not complete. Try again.');}
  }
 });
+document.addEventListener('submit',e=>{
+ const form=e.target.closest('[data-business-review]');if(!form)return;
+ e.preventDefault();const value=new FormData(form).get('category');
+ reload('businessReview',{reviewKey:form.dataset.businessReview,category:value||null});
+});
 document.addEventListener('change',e=>{if(e.target.id==='businessMonth'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(e.target.value)){month=e.target.value;reload();}});
-persistence.then(()=>onAuthStateChanged(auth,user=>{if(user)reload();else{cancel();emit('signedOut');}})).catch(()=>emit('error',null,'Secure authentication could not start. Refresh this page.'));
+persistence.then(()=>onAuthStateChanged(auth,user=>{if(user)reload();else{cancel();busy=false;lastData=null;emit('signedOut');}})).catch(()=>emit('error',null,'Secure authentication could not start. Refresh this page.'));

@@ -36,3 +36,20 @@ test('business data is escaped and removed immediately on logout',()=>{
  f.listeners['business-state']({detail:{status:'signedOut',data:null}});
  assert.ok(!f.get('content').innerHTML.includes('123.45'));
 });
+test('business inbox distinguishes new, uncategorized and pending, and review controls disappear when signed out',()=>{
+ const f=fixture();f.location.hash='#transactions';f.listeners.hashchange();
+ const data={month:'2026-12',asOf:'2026-12-17T00:00:00Z',complete:true,cashTotal:100,reserveTotal:0,accounts:[],report:{income:[],expenses:[],revenue:100,operating:0,result:100},transactions:[
+  {name:'Fuel',account:'Operations',date:'2026-12-17',category:'Needs review',kind:'review',amountCents:-1500,unread:true,pending:false,reviewKey:'a'.repeat(64),choices:[{id:'fuel',label:'Fuel'}],selectedCategory:''},
+  {name:'Pending test',account:'Operations',date:'2026-12-17',category:'Fuel',kind:'spending',amountCents:-1000,pending:true,unread:true}
+ ]};
+ f.listeners['business-state']({detail:{status:'ready',data,month:'2026-12'}});
+ assert.match(f.get('nav').innerHTML,/class="nav-badge"[^>]*>1</);
+ assert.match(f.get('content').innerHTML,/data-business-review/);
+ assert.match(f.get('content').innerHTML,/Pending test/);
+ f.listeners.click({target:{closest:s=>s==='[data-tx-filter]'?{dataset:{txFilter:'review'}}:null}});
+ assert.ok(!f.get('content').innerHTML.includes('Pending test'));
+ f.listeners['business-state']({detail:{status:'working',data,month:'2026-12',message:'Saving category'}});
+ assert.match(f.get('content').innerHTML,/disabled/);
+ f.listeners['business-state']({detail:{status:'signedOut',data:null}});
+ assert.ok(!f.get('content').innerHTML.includes('data-business-review'));
+});

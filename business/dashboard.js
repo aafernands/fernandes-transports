@@ -37,7 +37,7 @@ const messages = [
  ['Holidays','Delivered! 🚗✨\nIt was a pleasure shopping for you today. Happy Holidays! 🎄']
 ];
 const $ = id=>document.getElementById(id);
-const navLink=(p,active)=>'<a class="nav-btn'+(p[0]===active?' active':'')+'" href="#'+p[0]+'"'+(p[0]===active?' aria-current="page"':'')+'>'+icon(p[0])+'<span>'+p[1]+'</span></a>';
+const navLink=(p,active)=>'<a class="nav-btn'+(p[0]===active?' active':'')+'" href="#'+p[0]+'"'+(p[0]===active?' aria-current="page"':'')+'>'+icon(p[0])+'<span>'+p[1]+'</span>'+(p[0]==='transactions'&&notificationCount()?'<span class="nav-badge" aria-label="'+notificationCount()+' transactions to review">'+(notificationCount()>99?'99+':notificationCount())+'</span>':'')+'</a>';
 const link=(id,label)=>'<a class="textlink" href="#'+id+'">'+label+' →</a>';
 const card=(title,id,label,body)=>'<section class="card"><div class="section-head"><h2>'+title+'</h2>'+(id?link(id,label):'')+'</div>'+body+'</section>';
 const metric=(title,id,note,primary=false)=>'<section class="card metric'+(primary?' primary':'')+'"><div class="metric-head">'+title+icon(id)+'</div><div class="amount">—</div><p>'+note+'</p></section>';
@@ -63,17 +63,29 @@ const pagesHTML={
 };
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=c=>Number.isFinite(c)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(c/100):'—';
-let live=null,authStatus='loading',authMessage='',selectedMonth='';
+let live=null,authStatus='loading',authMessage='',selectedMonth='',txFilter='all',txLimit=40;
+function notificationCount(){return (live?.transactions||[]).filter(r=>!r.pending&&(r.unread||r.kind==='review')).length;}
 const liveMetric=(title,id,value,note,primary=false)=>metric(title,id,note,primary).replace('class="amount">—','class="amount">'+money(value));
 const liveMetrics=()=>{const r=live.report, show=live.complete;return '<div class="stats">'+liveMetric('Available business cash','accounts',live.cashTotal,'Available balances',true)+liveMetric('Business income','income',show?r.revenue:null,'Classified posted income')+liveMetric('Operating expenses','expenses',show?r.operating:null,'Classified business outflows')+liveMetric('Operating result','profit',show?r.result:null,'Before taxes and owner draws')+'</div>';};
 const actualAccounts=()=>live.accounts.length?live.accounts.map(a=>'<div class="account">'+icon(a.role==='tax'?'reserve':'accounts')+'<div><h3>'+escapeHTML(a.name)+'</h3><small>'+escapeHTML(a.institution)+' · '+(a.role==='tax'?'Tax reserve':'Business')+'</small></div><strong>'+escapeHTML(a.currency==='USD'&&a.cash?money(a.available===null?null:Math.round(a.available*100)):'—')+'</strong></div>').join(''):empty('accounts','No explicitly assigned business accounts','In Fernandes Finances, assign Operating / business checking or Tax reserve to the relevant accounts, then reload here.');
 const breakdown=rows=>rows.length?table(['Category','Amount'],rows.map(r=>'<tr><td>'+escapeHTML(r.label)+'</td><td>'+money(r.cents)+'</td></tr>').join('')):empty('transactions','No classified activity','No matching posted activity in the saved snapshot.');
-const transactionRows=(limit)=>live.transactions.length?'<div class="transaction-list">'+live.transactions.slice(0,limit).map(r=>'<div class="transaction-row"><div><strong>'+escapeHTML(r.name)+'</strong><small>'+escapeHTML(r.date)+' · '+escapeHTML(r.account)+'</small><small>'+escapeHTML(r.category)+(r.pending?' · Pending':r.unread?' · New':'')+'</small></div><strong class="'+(r.amountCents>=0?'positive':'')+'">'+money(r.amountCents)+'</strong></div>').join('')+'</div>':empty('transactions','No transactions in this month','Sync your existing connections in Fernandes Finances to update this view.');
-const financeLink='<a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#banks">Manage accounts and sync in Fernandes Finances →</a>';
+const reviewControls=r=>{
+ if(!r.reviewKey||r.pending)return '';
+ const disabled=authStatus==='working'?' disabled':'';
+ return '<form class="review-form" data-business-review="'+escapeHTML(r.reviewKey)+'"><select name="category" aria-label="Category for '+escapeHTML(r.name)+'"'+disabled+'><option value="">Automatic ('+escapeHTML(r.category)+')</option>'+r.choices.map(c=>'<option value="'+escapeHTML(c.id)+'"'+(r.selectedCategory===c.id?' selected':'')+'>'+escapeHTML(c.label)+'</option>').join('')+'</select><button class="review-save" type="submit"'+disabled+'>Save</button>'+(r.unread?'<button class="review-seen" type="button" data-auth="seen" data-review-key="'+escapeHTML(r.reviewKey)+'"'+disabled+'>Mark seen</button>':'')+'</form>';
+};
+const transactionRows=(limit,editable=false,rows=live.transactions)=>rows.length?'<div class="transaction-list">'+rows.slice(0,limit).map(r=>'<div class="transaction-entry"><div class="transaction-row"><div><strong>'+escapeHTML(r.name)+'</strong><small>'+escapeHTML(r.date)+' · '+escapeHTML(r.account)+'</small><small>'+escapeHTML(r.category)+(r.pending?' · Pending':r.unread?' · New':'')+'</small></div><strong class="'+(r.amountCents>=0?'positive':'')+'">'+money(r.amountCents)+'</strong></div>'+(editable?reviewControls(r):'')+'</div>').join('')+'</div>':empty('transactions','No matching transactions','Try another filter or sync your business banks.');
+function transactionInbox(){
+ const rows=live.transactions,newCount=rows.filter(r=>!r.pending&&r.unread).length,reviewCount=rows.filter(r=>!r.pending&&r.kind==='review').length,pendingCount=rows.filter(r=>r.pending).length;
+ const filters=[['all','All',rows.length],['new','New',newCount],['review','Needs review',reviewCount],['pending','Pending',pendingCount]];
+ const filtered=rows.filter(r=>txFilter==='all'||(txFilter==='pending'?r.pending:!r.pending&&(txFilter==='new'?r.unread:r.kind==='review')));
+ return '<div class="tx-filters" aria-label="Transaction filters">'+filters.map(([id,label,n])=>'<button type="button" data-tx-filter="'+id+'" class="'+(txFilter===id?'selected':'')+'" aria-pressed="'+(txFilter===id)+'">'+label+' <span>'+n+'</span></button>').join('')+'</div>'+transactionRows(txLimit,true,filtered)+'<div class="tx-footer"><p>Showing '+Math.min(txLimit,filtered.length)+' of '+filtered.length+' business transactions this month. Pending activity cannot be edited.</p>'+(filtered.length>txLimit?'<button class="review-save" data-tx-more>Show more</button>':'')+'</div>';
+}
+const financeLink='<a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#banks">Manage account assignments in Fernandes Finances →</a>';
 const livePages={
  overview:()=>liveMetrics()+'<div class="layout">'+card('Business accounts','accounts','Manage',actualAccounts())+card('Recent activity','transactions','Review',transactionRows(6))+'</div><div class="layout">'+card('Income by source','income','View sources',breakdown(live.report.income))+card('Tax reserve','taxes','Manage taxes','<div class="amount">'+money(live.reserveTotal)+'</div><p>Available in assigned tax reserve accounts</p>')+'</div>'+card('Quick tools',null,null,tools()),
  accounts:()=>card('Business accounts',null,null,actualAccounts()+financeLink),
- transactions:()=>card('Business transactions',null,null,transactionRows(100)+'<p>Showing up to 100 transactions for this month, including pending entries. Review and categorize in the existing finance app.</p>'+financeLink),
+ transactions:()=>card('Business transactions',null,null,transactionInbox()),
  income:()=>card('Classified income sources',null,null,breakdown(live.report.income)),
  expenses:()=>card('Classified operating expenses',null,null,breakdown(live.report.expenses)),
  profit:()=>liveMetrics()+'<div class="layout">'+card('Revenue',null,null,breakdown(live.report.income))+card('Operating expenses',null,null,breakdown(live.report.expenses))+'</div>'+card('Other activity excluded from operating result',null,null,table(['Type','Amount'],[['Owner transfers out',live.report.ownerOut],['Owner transfers in',live.report.ownerIn],['Tax payments',live.report.tax],['Debt payments',live.report.debt],['Unclassified inflows',live.report.reviewIn],['Unclassified outflows',live.report.reviewOut]].map(([label,n])=>'<tr><td>'+label+'</td><td>'+money(n)+'</td></tr>').join(''))),
@@ -83,10 +95,11 @@ const livePages={
 function renderAuth(){
  const controls=$('authControls'),notice=$('bankNotice');if(!controls||!notice)return;
  const button=(action,label)=>'<button class="auth-button" data-auth="'+action+'">'+label+'</button>';
- if(authStatus==='ready'&&live){
-   controls.innerHTML='<input type="month" id="businessMonth" aria-label="Selected month" value="'+escapeHTML(selectedMonth)+'">'+button('refresh','Reload')+button('logout','Sign out');
+ if((authStatus==='ready'||authStatus==='working')&&live){
+   const working=authStatus==='working';
+   controls.innerHTML='<input type="month" id="businessMonth" aria-label="Selected month" value="'+escapeHTML(selectedMonth)+'"'+(working?' disabled':'')+'>'+(working?'<span class="preview"><span></span> Working</span>':button('sync','Sync banks')+button('refresh','Reload'))+button('logout','Sign out');
    const stamp=live.asOf?new Date(live.asOf).toLocaleString():'No bank snapshot';
-   notice.innerHTML='<strong>Business accounts only</strong><span>Saved bank data: '+escapeHTML(stamp)+(live.complete?' · Reload reads saved snapshots. Sync in Fernandes Finances for new transactions.':' · Coverage incomplete; totals may be unavailable.')+'</span>';
+   notice.innerHTML='<strong>Business accounts only</strong><span>Saved bank data: '+escapeHTML(stamp)+(live.complete?' · Sync banks to update transactions.':' · Coverage incomplete; totals may be unavailable.')+(authMessage?' · '+escapeHTML(authMessage):'')+'</span>';
  }else if(authStatus==='loading'){
    controls.innerHTML='<span class="preview"><span></span> Connecting</span>';
    notice.innerHTML='<strong>Secure business workspace</strong><span>Restoring your session or loading saved business bank data…</span>';
@@ -96,7 +109,7 @@ function renderAuth(){
  }
 }
 window.addEventListener('business-state',e=>{
- const {status,data,message,month}=e.detail;authStatus=status;live=status==='ready'?data:null;authMessage=message||'';selectedMonth=month||'';
+ const {status,data,message,month}=e.detail;authStatus=status;live=status==='ready'||status==='working'?data:null;authMessage=message||'';selectedMonth=month||'';
  renderAuth();if(current!=='tools')render(false);
 });
 let current;
@@ -117,6 +130,8 @@ function render(scroll=true){
 }
 $('closeMore').addEventListener('click',()=>$('moreDialog').close());
 document.addEventListener('click',async e=>{
+ const filter=e.target.closest('[data-tx-filter]');if(filter){txFilter=filter.dataset.txFilter;txLimit=40;render(false);return;}
+ if(e.target.closest('[data-tx-more]')){txLimit+=40;render(false);return;}
  if(e.target.closest('#openMore')){$('moreDialog').showModal();return}
  const btn=e.target.closest('[data-copy]');if(!btn)return;
  const i=Number(btn.dataset.copy),field=$('message-'+i),status=$('status-'+i);
