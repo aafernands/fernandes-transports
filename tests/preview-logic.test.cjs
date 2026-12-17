@@ -1,13 +1,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
-const code=fs.readFileSync(path.join(__dirname,'../business/dashboard.js'),'utf8');
+const code=fs.readFileSync(path.join(__dirname,'../business/gridwise-import.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../business/dashboard.js'),'utf8');
 function fixture(){
- const elements=new Map(),listeners={};let clipboard='';
+ const elements=new Map(),listeners={};let clipboard='',events=[];
  const get=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',value:'',open:false,addEventListener(){},close(){this.open=false},showModal(){this.open=true},focus(){},select(){}});return elements.get(id)};
- const window={scrollTo(){},addEventListener(k,v){listeners[k]=v}};
+ const window={scrollTo(){},addEventListener(k,v){listeners[k]=v},dispatchEvent(e){events.push(e)}};
  const location={hash:''};
  const document={getElementById:get,addEventListener(k,v){listeners[k]=v}};
- vm.runInNewContext(code,{location,window,document,setTimeout:()=>{},navigator:{clipboard:{async writeText(s){clipboard=s}}}});
- return {get,listeners,location,clipboard:()=>clipboard};
+ vm.runInNewContext(code,{location,window,document,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail}},FormData:class{constructor(form){this.values=form.values||{}}get(k){return this.values[k]??null}},setTimeout:()=>{},navigator:{clipboard:{async writeText(s){clipboard=s}}}});
+ return {get,listeners,location,events,clipboard:()=>clipboard};
 }
 test('all preview routes render with no actual balances',()=>{
  const f=fixture();assert.equal(f.get('title').textContent,'Overview');
@@ -67,4 +67,22 @@ test('mileage renders signed-in trips and separates bank costs; logout clears pr
  f.listeners['business-state']({detail:{status:'ready',data,month:'2026-12'}});
  const html=f.get('content').innerHTML;assert.match(html,/businessMileageForm/);assert.match(html,/100 mi/);assert.match(html,/\$76\.00/);assert.match(html,/\$15\.00/);assert.match(html,/data-mileage-export/);assert.ok(!html.includes('<img'));
  f.listeners['business-state']({detail:{status:'signedOut',data:null}});assert.ok(!f.get('content').innerHTML.includes('Wall to Freehold'));
+});
+test('Gridwise UI locally previews a report and emits only reviewed normalized records after explicit import',async()=>{
+ const f=fixture();f.location.hash='#mileage';f.listeners.hashchange();
+ const data={month:'2026-12',asOf:'2026-12-17T00:00:00Z',complete:true,accounts:[],transactions:[],report:{expenses:[]},mileage:{year:'2026',revision:4,summary:{year:{miles:0,estimateCents:0,cashCents:0,trips:0},month:{miles:0,trips:0}},records:[]}};
+ f.listeners['business-state']({detail:{status:'ready',data,month:'2026-12'}});
+ const click=s=>f.listeners.click({target:{closest:q=>q===s?{}:null}});
+ await click('[data-gridwise-toggle]');
+ assert.match(f.get('content').innerHTML,/gridwiseFile/);
+ const csv='Date,Business Miles,Purpose,Shift ID\n2026-01-01,42,DoorDash,1\n2026-01-02,15,Personal,2';
+ await f.listeners.change({target:{id:'gridwiseFile',files:[{name:'Gridwise.csv',size:csv.length,text:async()=>csv}]}});
+ assert.match(f.get('content').innerHTML,/Gridwise.csv/);
+ assert.equal(f.events.length,0);
+ f.listeners.submit({target:{id:'gridwiseConfig',values:{header:'0',endRow:'3',vehicle:'Prius',date:'0',miles:'1',purpose:'2',reference:'3',end:'-1',route:'-1'}},preventDefault(){}});
+ assert.match(f.get('content').innerHTML,/Review before saving/);assert.match(f.get('content').innerHTML,/42 mi/);assert.match(f.get('content').innerHTML,/Import 1 records/);
+ assert.equal(f.events.length,0);
+ await click('[data-gridwise-commit]');
+ assert.equal(f.events[0].type,'business-gridwise-import');assert.equal(f.events[0].detail.revision,4);assert.equal(f.events[0].detail.records.length,1);assert.equal(f.events[0].detail.records[0].miles,42);
+ f.listeners['business-state']({detail:{status:'signedOut',data:null}});assert.doesNotMatch(f.get('content').innerHTML,/Gridwise.csv/);
 });

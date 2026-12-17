@@ -13,14 +13,14 @@ function localMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.get
 const emit=(status,data=null,message='')=>window.dispatchEvent(new CustomEvent('business-state',{detail:{status,data,message,month}}));
 function cancel(){generation++;controller?.abort();controller=null;}
 async function reload(action='businessSnapshot',fields={}){
- const mileageAction=action==='businessMileageRead'||action==='businessMileageSave';
+ const mileageAction=['businessMileageRead','businessMileageSave','businessMileageImport'].includes(action);
  if(mileageAction&&!lastData)return;
  if(busy)return;
  const user=auth.currentUser;if(!user){lastData=null;emit('signedOut');return;}
  cancel();
  const g=generation;controller=new AbortController();busy=true;
  const previous=lastData?.month===month?lastData:null;
- emit(previous?'working':'loading',previous,action==='businessSync'?'Syncing business banks…':action==='businessReview'?'Saving category…':action==='businessSeen'?'Marking transaction seen…':action==='businessTaxSave'?'Saving business tax reserve plan…':action==='businessMileageSave'?'Saving mileage log…':'Loading saved business data…');
+ emit(previous?'working':'loading',previous,action==='businessSync'?'Syncing business banks…':action==='businessReview'?'Saving category…':action==='businessSeen'?'Marking transaction seen…':action==='businessTaxSave'?'Saving business tax reserve plan…':action==='businessMileageSave'?'Saving mileage log…':action==='businessMileageImport'?'Importing reviewed Gridwise mileage…':'Loading saved business data…');
  try{
   const token=await user.getIdToken();
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,month,...fields}),signal:controller.signal,cache:'no-store',credentials:'omit'});
@@ -28,9 +28,9 @@ async function reload(action='businessSnapshot',fields={}){
   const data=await response.json();
   if(g!==generation||auth.currentUser!==user)return;
   if(response.status===401||response.status===403){cancel();lastData=null;busy=false;await signOut(auth);emit('signedOut',null,'Access denied. Sign in with your authorized Google account.');return;}
-  if(!response.ok)throw new Error(response.status===409?'Bank data changed in another session. Reload and try again.':'The requested business update could not be completed. Try again.');
+  if(!response.ok)throw new Error(response.status===409?(mileageAction?'Mileage log changed in another session. Reload and preview again.':'Bank data changed in another session. Reload and try again.'):action==='businessMileageImport'?'Gridwise import could not be saved. No new records were confirmed. Reload before retrying.':'The requested business update could not be completed. Try again.');
   lastData=mileageAction?{...previous,mileage:data.mileage}:data;busy=false;
-  const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':action==='businessMileageSave'?'Mileage log saved.':'';
+  const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':action==='businessMileageSave'?'Mileage log saved.':action==='businessMileageImport'?'Gridwise import complete: '+data.importResult.imported+' saved, '+data.importResult.duplicates+' duplicate and '+data.importResult.overlaps+' overlapping rows skipped.':'';
   emit('ready',lastData,message);
   if(!mileageAction&&location.hash==='#mileage')reload('businessMileageRead');
  }catch(e){if(g===generation&&e.name!=='AbortError'){busy=false;emit(previous?'ready':'error',previous,e.message||'Secure business data could not be loaded. Try again.');}}
@@ -89,3 +89,5 @@ window.addEventListener('hashchange',pollTax);
 document.addEventListener('visibilitychange',pollTax);
 
 window.addEventListener('hashchange',()=>{if(location.hash==='#mileage'&&lastData&&!busy&&!lastData.mileage)reload('businessMileageRead');});
+
+window.addEventListener('business-gridwise-import',e=>{if(location.hash==='#mileage'&&!busy&&lastData?.mileage)reload('businessMileageImport',e.detail);});
