@@ -6,7 +6,7 @@ function fixture(){
  const window={scrollTo(){},addEventListener(k,v){listeners[k]=v}};
  const location={hash:''};
  const document={getElementById:get,addEventListener(k,v){listeners[k]=v}};
- vm.runInNewContext(code,{location,window,document,navigator:{clipboard:{async writeText(s){clipboard=s}}}});
+ vm.runInNewContext(code,{location,window,document,setTimeout:()=>{},navigator:{clipboard:{async writeText(s){clipboard=s}}}});
  return {get,listeners,location,clipboard:()=>clipboard};
 }
 test('all preview routes render with no actual balances',()=>{
@@ -24,4 +24,15 @@ test('edited message copies, More dialog opens, navigation closes it',async()=>{
  assert.equal(f.clipboard(),'Edited delivery update');assert.match(f.get('status-0').textContent,/Copied/);
  await f.listeners.click({target:{closest:s=>s==='#openMore'?{}:null}});assert.ok(f.get('moreDialog').open);
  f.location.hash='#taxes';f.listeners.hashchange();assert.equal(f.get('title').textContent,'Tax management');assert.equal(f.get('moreDialog').open,false);
+});
+
+test('business data is escaped and removed immediately on logout',()=>{
+ const f=fixture();
+ const data={month:'2026-12',asOf:'2026-12-17T00:00:00Z',complete:true,cashTotal:12345,reserveTotal:0,accounts:[{name:'<img src=x onerror=alert(1)>',institution:'Bank',role:'business',currency:'USD',cash:true,available:123.45}],transactions:[],report:{income:[],expenses:[],revenue:100,operating:0,result:100}};
+ f.listeners['business-state']({detail:{status:'ready',data,month:'2026-12'}});
+ assert.match(f.get('content').innerHTML,/\$123\.45/);
+ assert.match(f.get('content').innerHTML,/&lt;img/);
+ assert.ok(!f.get('content').innerHTML.includes('<img'));
+ f.listeners['business-state']({detail:{status:'signedOut',data:null}});
+ assert.ok(!f.get('content').innerHTML.includes('123.45'));
 });

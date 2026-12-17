@@ -6,6 +6,7 @@
 <title>Fernandes Transports | Business workspace</title>
 <link rel="stylesheet" href="dashboard.css">
 <script defer src="dashboard.js"></script>
+<script type="module" src="auth.mjs"></script>
 </head>
 <body>
 <div class="shell">
@@ -15,8 +16,8 @@
 <a class="return" href="https://alexworkspace.vercel.app/">← Alex Workspace</a>
 </aside>
 <main id="main">
-<header class="top"><div><div class="eyebrow">FERNANDES TRANSPORTS LLC</div><h1 id="title">Overview</h1><p id="subtitle"></p></div><span class="preview"><span></span> Preview</span></header>
-<div class="notice"><strong>Dashboard preview</strong><span>Live banking and authentication are not connected yet. No financial data is displayed.</span></div>
+<header class="top"><div><div class="eyebrow">FERNANDES TRANSPORTS LLC</div><h1 id="title">Overview</h1><p id="subtitle"></p></div><div id="authControls" class="auth-controls"><span class="preview"><span></span> Connecting</span></div></header>
+<div id="bankNotice" class="notice" role="status"><strong>Secure business workspace</strong><span>Restoring your session…</span></div>
 <div id="content" aria-live="polite"></div>
 <footer><span>Fernandes Transports LLC</span><a href="https://alexworkspace.vercel.app/">← Alex Workspace</a></footer>
 </main>
