@@ -13,12 +13,14 @@ function localMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.get
 const emit=(status,data=null,message='')=>window.dispatchEvent(new CustomEvent('business-state',{detail:{status,data,message,month}}));
 function cancel(){generation++;controller?.abort();controller=null;}
 async function reload(action='businessSnapshot',fields={}){
+ const mileageAction=action==='businessMileageRead'||action==='businessMileageSave';
+ if(mileageAction&&!lastData)return;
  if(busy)return;
  const user=auth.currentUser;if(!user){lastData=null;emit('signedOut');return;}
  cancel();
  const g=generation;controller=new AbortController();busy=true;
  const previous=lastData?.month===month?lastData:null;
- emit(previous?'working':'loading',previous,action==='businessSync'?'Syncing business banks…':action==='businessReview'?'Saving category…':action==='businessSeen'?'Marking transaction seen…':action==='businessTaxSave'?'Saving business tax reserve plan…':'Loading saved business data…');
+ emit(previous?'working':'loading',previous,action==='businessSync'?'Syncing business banks…':action==='businessReview'?'Saving category…':action==='businessSeen'?'Marking transaction seen…':action==='businessTaxSave'?'Saving business tax reserve plan…':action==='businessMileageSave'?'Saving mileage log…':'Loading saved business data…');
  try{
   const token=await user.getIdToken();
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,month,...fields}),signal:controller.signal,cache:'no-store',credentials:'omit'});
@@ -27,17 +29,20 @@ async function reload(action='businessSnapshot',fields={}){
   if(g!==generation||auth.currentUser!==user)return;
   if(response.status===401||response.status===403){cancel();lastData=null;busy=false;await signOut(auth);emit('signedOut',null,'Access denied. Sign in with your authorized Google account.');return;}
   if(!response.ok)throw new Error(response.status===409?'Bank data changed in another session. Reload and try again.':'The requested business update could not be completed. Try again.');
-  lastData=data;busy=false;
-  const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':'';
-  emit('ready',data,message);
+  lastData=mileageAction?{...previous,mileage:data.mileage}:data;busy=false;
+  const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':action==='businessMileageSave'?'Mileage log saved.':'';
+  emit('ready',lastData,message);
+  if(!mileageAction&&location.hash==='#mileage')reload('businessMileageRead');
  }catch(e){if(g===generation&&e.name!=='AbortError'){busy=false;emit(previous?'ready':'error',previous,e.message||'Secure business data could not be loaded. Try again.');}}
  finally{if(g===generation)busy=false;}
 }
 document.addEventListener('click',async e=>{
  const button=e.target.closest('[data-auth]');if(!button)return;
  const action=button.dataset.auth;
- if(action==='refresh'){if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and reload?'))return;window.dispatchEvent(new Event('business-tax-discard'));await reload();return;}
- if(action==='sync'){if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and sync banks?'))return;window.dispatchEvent(new Event('business-tax-discard'));await reload('businessSync');return;}
+ if(action==='refresh'){if(document.querySelector('#businessMileageForm[data-dirty=true]')&&!confirm('Discard unsaved mileage entry and reload?'))return;window.dispatchEvent(new Event('business-mileage-discard'));if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and reload?'))return;window.dispatchEvent(new Event('business-tax-discard'));await reload();return;}
+ if(action==='sync'){if(document.querySelector('#businessMileageForm[data-dirty=true]')&&!confirm('Discard unsaved mileage entry and sync?'))return;window.dispatchEvent(new Event('business-mileage-discard'));if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and sync banks?'))return;window.dispatchEvent(new Event('business-tax-discard'));await reload('businessSync');return;}
+ if(action==='mileage-read'){await reload('businessMileageRead');return;}
+ if(action==='mileage-delete'){if(document.querySelector('#businessMileageForm[data-dirty=true]')&&!confirm('Discard your unsaved entry before deleting?'))return;if(confirm('Delete this saved mileage or expense record?'))await reload('businessMileageSave',{operation:'delete',id:button.dataset.id,revision:Number(button.dataset.revision)});return;}
  if(action==='seen'){await reload('businessSeen',{reviewKey:button.dataset.reviewKey});return;}
  if(action==='logout'){cancel();lastData=null;busy=false;emit('signedOut');try{await signOut(auth);}catch{emit('error',null,'Sign-out failed. Try again.');}return;}
  if(action==='login'){
@@ -46,6 +51,8 @@ document.addEventListener('click',async e=>{
  }
 });
 document.addEventListener('submit',e=>{
+ const mileageForm=e.target.closest('#businessMileageForm');
+ if(mileageForm){e.preventDefault();const f=new FormData(mileageForm),record={type:mileageForm.dataset.type,date:f.get('date'),vehicle:f.get('vehicle'),purpose:f.get('purpose')};if(record.type==='trip'){record.route=f.get('route');record.miles=Number(f.get('miles'));}else{record.category=f.get('category');record.amount=Number(f.get('amount'));}reload('businessMileageSave',{revision:Number(mileageForm.dataset.revision),operation:mileageForm.dataset.id?'edit':'add',id:mileageForm.dataset.id||undefined,record});return;}
  const taxForm=e.target.closest('#businessTaxForm');
  if(taxForm){
   e.preventDefault();const data=new FormData(taxForm);
@@ -57,7 +64,7 @@ document.addEventListener('submit',e=>{
  e.preventDefault();const value=new FormData(form).get('category');
  reload('businessReview',{reviewKey:form.dataset.businessReview,category:value||null});
 });
-document.addEventListener('change',e=>{if(e.target.id==='businessMonth'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(e.target.value)){if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and change month?')){e.target.value=month;return;}window.dispatchEvent(new Event('business-tax-discard'));month=e.target.value;reload();}});
+document.addEventListener('change',e=>{if(e.target.id==='businessMonth'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(e.target.value)){if(document.querySelector('#businessMileageForm[data-dirty=true]')&&!confirm('Discard unsaved mileage entry and change month?')){e.target.value=month;return;}window.dispatchEvent(new Event('business-mileage-discard'));if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and change month?')){e.target.value=month;return;}window.dispatchEvent(new Event('business-tax-discard'));month=e.target.value;reload();}});
 persistence.then(()=>onAuthStateChanged(auth,user=>{if(user)reload();else{cancel();busy=false;lastData=null;emit('signedOut');}})).catch(()=>emit('error',null,'Secure authentication could not start. Refresh this page.'));
 
 // Quiet stored-snapshot refresh: no Plaid calls.
@@ -80,3 +87,5 @@ setInterval(pollTax,30000);
 window.addEventListener('focus',pollTax);
 window.addEventListener('hashchange',pollTax);
 document.addEventListener('visibilitychange',pollTax);
+
+window.addEventListener('hashchange',()=>{if(location.hash==='#mileage'&&lastData&&!busy&&!lastData.mileage)reload('businessMileageRead');});

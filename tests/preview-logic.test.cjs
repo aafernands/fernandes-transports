@@ -61,3 +61,10 @@ test('tax plan displays user targets, weekly schedule, and escaped business paym
  assert.match(f.get('content').innerHTML,/Confirmed estimated payment/);assert.ok(!f.get('content').innerHTML.includes('<img'));assert.match(f.get('content').innerHTML,/Available bank history only/);
  f.listeners['business-state']({detail:{status:'signedOut',data:null}});assert.ok(!f.get('content').innerHTML.includes('businessTaxForm'));
 });
+test('mileage renders signed-in trips and separates bank costs; logout clears private log',()=>{
+ const f=fixture();f.location.hash='#mileage';f.listeners.hashchange();
+ const data={month:'2026-12',asOf:'2026-12-17T00:00:00Z',complete:true,accounts:[],transactions:[],report:{expenses:[{label:'Fuel',cents:1500}]},mileage:{year:'2026',revision:1,summary:{year:{miles:100,estimateCents:7600,cashCents:0,trips:1},month:{miles:100,trips:1}},records:[{id:'a'.repeat(32),type:'trip',date:'2026-12-15',vehicle:'Prius',purpose:'<img src=x onerror=alert(1)>',route:'Wall to Freehold',miles:100}]}};
+ f.listeners['business-state']({detail:{status:'ready',data,month:'2026-12'}});
+ const html=f.get('content').innerHTML;assert.match(html,/businessMileageForm/);assert.match(html,/100 mi/);assert.match(html,/\$76\.00/);assert.match(html,/\$15\.00/);assert.match(html,/data-mileage-export/);assert.ok(!html.includes('<img'));
+ f.listeners['business-state']({detail:{status:'signedOut',data:null}});assert.ok(!f.get('content').innerHTML.includes('Wall to Freehold'));
+});
