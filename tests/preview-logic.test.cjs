@@ -53,3 +53,11 @@ test('business inbox distinguishes new, uncategorized and pending, and review co
  f.listeners['business-state']({detail:{status:'signedOut',data:null}});
  assert.ok(!f.get('content').innerHTML.includes('data-business-review'));
 });
+test('tax plan displays user targets, weekly schedule, and escaped business payment evidence',()=>{
+ const f=fixture();f.location.hash='#taxes';f.listeners.hashchange();
+ const data={month:'2026-12',asOf:'2026-12-17T00:00:00Z',complete:true,cashTotal:200000,reserveTotal:200000,accounts:[],transactions:[],report:{tax:50000,reserveIn:10000,reserveOut:0},taxWorkspace:{year:'2026',settings:{revision:1,targetAmount:6000,targetDate:'2027-01-14',weeklyIncome:1500,reserveRate:25},gap:400000,weeklyRequired:100000,contribution:37500,days:28,schedule:[{date:'2026-12-24',amount:100000,remaining:300000}],payments:[{date:'2026-12-14',amountCents:50000,account:'<img src=x onerror=alert(1)>',type:'IRS withdrawal',confirmed:true,taxYear:2026}],observedTotal:50000,confirmedTotal:50000}};
+ f.listeners['business-state']({detail:{status:'ready',data,month:'2026-12'}});
+ assert.match(f.get('content').innerHTML,/id="businessTaxForm"/);assert.match(f.get('content').innerHTML,/\$1,000\.00/);assert.match(f.get('content').innerHTML,/\$375\.00/);
+ assert.match(f.get('content').innerHTML,/Confirmed estimated payment/);assert.ok(!f.get('content').innerHTML.includes('<img'));assert.match(f.get('content').innerHTML,/Available bank history only/);
+ f.listeners['business-state']({detail:{status:'signedOut',data:null}});assert.ok(!f.get('content').innerHTML.includes('businessTaxForm'));
+});
