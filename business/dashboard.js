@@ -57,7 +57,7 @@ const pagesHTML={
  profit:()=>metrics()+card('Profit & loss',null,null,empty('profit','No financial data','A business-only report will exclude internal transfers and show owner draws separately.')),
  taxes:()=>'<div class="stats">'+metric('Tax reserve balance','reserve','Not connected')+metric('Estimated tax payments','taxes','Not connected')+metric('Tax set-asides','income','Not connected')+'</div>'+pending('taxes','Tax activity','This view will show confirmed transfers into your reserve and payment records, without generating tax estimates from incomplete data.'),
  accounts:()=>card('Business accounts',null,null,accountRows())+pending('accounts','Bank connection','Existing Plaid connections will be reused after business-account authorization is configured. No duplicate linking required for accounts already connected.'),
- mileage:()=>card('Mileage tracker',null,null,empty('mileage','Sign in to log business mileage','Your trips and vehicle costs are stored securely in your workspace.')),
+ mileage:()=>card('Mileage tracker',null,null,empty('mileage',authStatus==='signedOut'?'Sign in to log business mileage':authStatus==='error'?'Mileage connection unavailable':'Loading mileage records',authStatus==='error'?'Retry to retrieve your saved mileage.':'Your trips and vehicle costs are stored securely in your workspace.')),
  rules:()=>pending('rules','Transaction rules','Existing classification rules will be reused for eligible business transactions.'),
  tools:()=>'<div class="message-grid">'+messages.map(([label],i)=>'<section class="card message-card"><h2>'+label+'</h2><textarea id="message-'+i+'" aria-label="'+label+' message"></textarea><button class="copy" data-copy="'+i+'">'+icon('copy')+' Copy message</button><div class="status" id="status-'+i+'" role="status"></div></section>').join('')+'</div>'
 };
@@ -157,8 +157,9 @@ function renderAuth(){
  const button=(action,label)=>'<button class="auth-button" data-auth="'+action+'">'+label+'</button>';
  if((authStatus==='ready'||authStatus==='working')&&live){
    const working=authStatus==='working';
-   controls.innerHTML='<input type="month" id="businessMonth" aria-label="Selected month" value="'+escapeHTML(selectedMonth)+'"'+(working?' disabled':'')+'>'+(working?'<span class="preview"><span></span> Working</span>':button('sync','Sync banks')+button('refresh','Reload'))+button('logout','Sign out');
+   controls.innerHTML='<input type="month" id="businessMonth" aria-label="Selected month" value="'+escapeHTML(selectedMonth)+'"'+(working?' disabled':'')+'>'+(working?'<span class="preview"><span></span> Working</span>':(live.mileageOnly?'':button('sync','Sync banks'))+button('refresh','Reload'))+button('logout','Sign out');
    const stamp=live.asOf?new Date(live.asOf).toLocaleString():'No bank snapshot';
+   if(live.mileageOnly){notice.innerHTML='<strong>Secure mileage workspace</strong><span>'+escapeHTML(authMessage||'Mileage records are independent of bank synchronization.')+'</span>';return;}
    notice.innerHTML='<strong>Business accounts only</strong><span>Saved bank data: '+escapeHTML(stamp)+(live.complete?' · Sync banks to update transactions.':' · Coverage incomplete; totals may be unavailable.')+(authMessage?' · '+escapeHTML(authMessage):'')+'</span>';
  }else if(authStatus==='loading'){
    controls.innerHTML='<span class="preview"><span></span> Connecting</span>';
@@ -189,7 +190,7 @@ function render(scroll=true){
  const mobileNames={overview:'Home',transactions:'Activity',profit:'P&L',tools:'Messages'};
  $('mobileNav').innerHTML=mobileIds.map(id=>navLink([id,mobileNames[id]],current)).join('')+'<button class="nav-btn'+(!mobileIds.includes(current)?' active':'')+'" id="openMore">'+icon('more')+'<span>More</span></button>';
  $('moreList').innerHTML=pages.filter(p=>!mobileIds.includes(p[0])).map(p=>navLink(p,current)).join('')+'<a class="nav-btn" href="https://alexworkspace.vercel.app/">← Alex Workspace</a>';
- $('content').innerHTML=live&&livePages[current]?livePages[current]():pagesHTML[current]();
+ $('content').innerHTML=live&&livePages[current]&&(!live.mileageOnly||current==='mileage')?livePages[current]():pagesHTML[current]();
  if(current==='tools')messages.forEach((m,i)=>{$('message-'+i).value=m[1]});
  if($('moreDialog').open)$('moreDialog').close();
  if(scroll)window.scrollTo(0,0);
