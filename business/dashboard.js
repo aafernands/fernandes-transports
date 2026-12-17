@@ -89,7 +89,7 @@ function taxWorkspace(){
  const draft=taxDraft?.revision===s.revision?taxDraft:null;
  const value=name=>escapeHTML(draft?.[name]??s[name]??'');
  const input=(name,label,type,attrs='')=>'<label class="tax-field"><span>'+label+'</span><input name="'+name+'" type="'+type+'" value="'+value(name)+'" '+attrs+disabled+'></label>';
- const form='<form id="businessTaxForm" data-revision="'+s.revision+'"><div class="tax-fields">'+input('targetAmount','Reserve target ($)','number','min="0" max="999999999" step="0.01" placeholder="Enter amount"')+input('targetDate','Target date','date')+input('weeklyIncome','Expected weekly income ($)','number','min="0" max="999999999" step="0.01" placeholder="Enter amount"')+input('reserveRate','Reserve contribution (%)','number','min="0" max="100" step="0.01" required')+'</div><p>Set your own target and contribution rate. This cash-savings plan is not a tax liability estimate.</p><button type="submit" class="review-save"'+disabled+'>Save reserve plan</button></form>';
+ const form='<form data-dirty="'+!!draft+'" id="businessTaxForm" data-revision="'+s.revision+'"><div class="tax-fields">'+input('targetAmount','Reserve target ($)','number','min="0" max="999999999" step="0.01" placeholder="Enter amount"')+input('targetDate','Target date','date')+input('weeklyIncome','Expected weekly income ($)','number','min="0" max="999999999" step="0.01" placeholder="Enter amount"')+input('reserveRate','Reserve contribution (%)','number','min="0" max="100" step="0.01" required')+'</div><p>Shared with <a href="https://personal-finance-landing.vercel.app/finance.html#taxTracker">Fernandes Finances</a>. Saved edits appear in either app. This cash-savings plan is not a tax liability estimate.</p><button type="submit" class="review-save"'+disabled+'>Save reserve plan</button></form>';
  const goal=Number.isFinite(s.targetAmount)?Math.round(s.targetAmount*100):null;
  const pct=goal>0&&Number.isFinite(t.reserveTotal)?Math.max(0,Math.min(100,100*t.reserveTotal/goal)):null;
  const progress='<div class="reserve-progress"><div><span>Available reserve</span><strong>'+money(t.reserveTotal)+'</strong></div><div><span>Target</span><strong>'+money(goal)+'</strong></div></div>'+(pct===null?'':'<div class="reserve-track" role="progressbar" aria-label="Reserve progress" aria-valuenow="'+Math.round(pct)+'" aria-valuemin="0" aria-valuemax="100"><span style="width:'+pct+'%"></span></div><p>'+Math.round(pct)+'% of your target funded</p>')+'<div class="tax-plan-summary"><div><span>Remaining to save</span><strong>'+money(t.gap)+'</strong></div><div><span>Required weekly saving</span><strong>'+money(t.weeklyRequired)+'</strong></div><div><span>Planned weekly contribution</span><strong>'+money(t.contribution)+'</strong></div></div>'+(t.days!==null&&t.days<0?'<p class="tax-warning">Your selected target date has passed. Update it to plan future contributions.</p>':t.weeklyRequired!==null&&t.contribution!==null&&t.contribution<t.weeklyRequired?'<p class="tax-warning">Your planned weekly contribution is '+money(t.weeklyRequired-t.contribution)+' below the weekly amount needed for this target.</p>':'');
@@ -123,6 +123,7 @@ function renderAuth(){
    notice.innerHTML='<strong>'+ (authStatus==='signedOut'?'Private business workspace':'Connection unavailable')+'</strong><span>'+escapeHTML(authMessage||(authStatus==='signedOut'?'Sign in to access business bank data. Delivery tools remain available.':'Retry the connection.'))+'</span>';
  }
 }
+window.addEventListener('business-tax-discard',()=>{taxDraft=null;});
 window.addEventListener('business-state',e=>{
  const {status,data,message,month}=e.detail;authStatus=status;live=status==='ready'||status==='working'?data:null;authMessage=message||'';selectedMonth=month||'';
  if(status==='signedOut'||status==='error'||(live?.taxWorkspace?.settings&&taxDraft?.revision!==live.taxWorkspace.settings.revision))taxDraft=null;
@@ -146,7 +147,7 @@ function render(scroll=true){
 }
 document.addEventListener('input',e=>{
  const form=e.target.closest('#businessTaxForm');if(!form)return;
- taxDraft={revision:Number(form.dataset.revision)};
+ form.dataset.dirty="true";taxDraft={revision:Number(form.dataset.revision)};
  for(const name of ['targetAmount','targetDate','weeklyIncome','reserveRate'])taxDraft[name]=form.elements.namedItem(name).value;
 });
 $('closeMore').addEventListener('click',()=>$('moreDialog').close());
