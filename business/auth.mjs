@@ -8,7 +8,7 @@ const provider=new GoogleAuthProvider();
 provider.setCustomParameters({prompt:'select_account'});
 const endpoint='https://personal-finance-landing.vercel.app/api/business';
 const persistence=setPersistence(auth,browserSessionPersistence);
-let generation=0,controller=null,month=localMonth(),lastData=null,busy=false;
+let generation=0,controller=null,month=localMonth(),lastData=null,busy=false,polling=false;
 function localMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const emit=(status,data=null,message='')=>window.dispatchEvent(new CustomEvent('business-state',{detail:{status,data,message,month}}));
 function cancel(){generation++;controller?.abort();controller=null;}
@@ -36,8 +36,8 @@ async function reload(action='businessSnapshot',fields={}){
 document.addEventListener('click',async e=>{
  const button=e.target.closest('[data-auth]');if(!button)return;
  const action=button.dataset.auth;
- if(action==='refresh'){await reload();return;}
- if(action==='sync'){await reload('businessSync');return;}
+ if(action==='refresh'){if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and reload?'))return;window.dispatchEvent(new Event('business-tax-discard'));await reload();return;}
+ if(action==='sync'){if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and sync banks?'))return;window.dispatchEvent(new Event('business-tax-discard'));await reload('businessSync');return;}
  if(action==='seen'){await reload('businessSeen',{reviewKey:button.dataset.reviewKey});return;}
  if(action==='logout'){cancel();lastData=null;busy=false;emit('signedOut');try{await signOut(auth);}catch{emit('error',null,'Sign-out failed. Try again.');}return;}
  if(action==='login'){
@@ -57,5 +57,26 @@ document.addEventListener('submit',e=>{
  e.preventDefault();const value=new FormData(form).get('category');
  reload('businessReview',{reviewKey:form.dataset.businessReview,category:value||null});
 });
-document.addEventListener('change',e=>{if(e.target.id==='businessMonth'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(e.target.value)){month=e.target.value;reload();}});
+document.addEventListener('change',e=>{if(e.target.id==='businessMonth'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(e.target.value)){if(document.querySelector('#businessTaxForm[data-dirty=true]')&&!confirm('Discard unsaved tax plan changes and change month?')){e.target.value=month;return;}window.dispatchEvent(new Event('business-tax-discard'));month=e.target.value;reload();}});
 persistence.then(()=>onAuthStateChanged(auth,user=>{if(user)reload();else{cancel();busy=false;lastData=null;emit('signedOut');}})).catch(()=>emit('error',null,'Secure authentication could not start. Refresh this page.'));
+
+// Quiet stored-snapshot refresh: no Plaid calls.
+function canPollTax(){return location.hash==='#taxes'&&document.visibilityState==='visible'&&!busy&&!!lastData&&!!auth.currentUser&&!document.querySelector('#businessTaxForm[data-dirty=true],dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]');}
+async function pollTax(){
+ if(polling||!canPollTax())return;
+ polling=true;const g=generation,user=auth.currentUser,selected=month;
+ try{
+  const token=await user.getIdToken();
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'businessSnapshot',month:selected}),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000)});
+  if(g!==generation||auth.currentUser!==user||month!==selected||!canPollTax())return;
+  if(response.status===401||response.status===403){await signOut(auth);return;}
+  if(!response.ok)return;
+  const next=await response.json();
+  if(g!==generation||auth.currentUser!==user||month!==selected||!canPollTax())return;
+  if(JSON.stringify(next)!==JSON.stringify(lastData)){lastData=next;emit('ready',next);}
+ }catch{}finally{polling=false;}
+}
+setInterval(pollTax,30000);
+window.addEventListener('focus',pollTax);
+window.addEventListener('hashchange',pollTax);
+document.addEventListener('visibilitychange',pollTax);
