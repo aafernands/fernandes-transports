@@ -18,7 +18,7 @@ async function reload(action='businessSnapshot',fields={}){
  cancel();
  const g=generation;controller=new AbortController();busy=true;
  const previous=lastData?.month===month?lastData:null;
- emit(previous?'working':'loading',previous,action==='businessSync'?'Syncing business banks…':action==='businessReview'?'Saving category…':action==='businessSeen'?'Marking transaction seen…':'Loading saved business data…');
+ emit(previous?'working':'loading',previous,action==='businessSync'?'Syncing business banks…':action==='businessReview'?'Saving category…':action==='businessSeen'?'Marking transaction seen…':action==='businessTaxSave'?'Saving business tax reserve plan…':'Loading saved business data…');
  try{
   const token=await user.getIdToken();
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,month,...fields}),signal:controller.signal,cache:'no-store',credentials:'omit'});
@@ -28,7 +28,7 @@ async function reload(action='businessSnapshot',fields={}){
   if(response.status===401||response.status===403){cancel();lastData=null;busy=false;await signOut(auth);emit('signedOut',null,'Access denied. Sign in with your authorized Google account.');return;}
   if(!response.ok)throw new Error(response.status===409?'Bank data changed in another session. Reload and try again.':'The requested business update could not be completed. Try again.');
   lastData=data;busy=false;
-  const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':'';
+  const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':'';
   emit('ready',data,message);
  }catch(e){if(g===generation&&e.name!=='AbortError'){busy=false;emit(previous?'ready':'error',previous,e.message||'Secure business data could not be loaded. Try again.');}}
  finally{if(g===generation)busy=false;}
@@ -46,6 +46,13 @@ document.addEventListener('click',async e=>{
  }
 });
 document.addEventListener('submit',e=>{
+ const taxForm=e.target.closest('#businessTaxForm');
+ if(taxForm){
+  e.preventDefault();const data=new FormData(taxForm);
+  const optionalNumber=name=>String(data.get(name)??'').trim()===''?null:Number(data.get(name));
+  const settings={revision:Number(taxForm.dataset.revision),targetAmount:optionalNumber('targetAmount'),targetDate:data.get('targetDate')||null,weeklyIncome:optionalNumber('weeklyIncome'),reserveRate:Number(data.get('reserveRate'))};
+  reload('businessTaxSave',{settings});return;
+ }
  const form=e.target.closest('[data-business-review]');if(!form)return;
  e.preventDefault();const value=new FormData(form).get('category');
  reload('businessReview',{reviewKey:form.dataset.businessReview,category:value||null});

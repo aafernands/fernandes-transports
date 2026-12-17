@@ -63,7 +63,7 @@ const pagesHTML={
 };
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=c=>Number.isFinite(c)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(c/100):'—';
-let live=null,authStatus='loading',authMessage='',selectedMonth='',txFilter='all',txLimit=40;
+let live=null,authStatus='loading',authMessage='',selectedMonth='',txFilter='all',txLimit=40,taxDraft=null;
 function notificationCount(){return (live?.transactions||[]).filter(r=>!r.pending&&(r.unread||r.kind==='review')).length;}
 const liveMetric=(title,id,value,note,primary=false)=>metric(title,id,note,primary).replace('class="amount">—','class="amount">'+money(value));
 const liveMetrics=()=>{const r=live.report, show=live.complete;return '<div class="stats">'+liveMetric('Available business cash','accounts',live.cashTotal,'Available balances',true)+liveMetric('Business income','income',show?r.revenue:null,'Classified posted income')+liveMetric('Operating expenses','expenses',show?r.operating:null,'Classified business outflows')+liveMetric('Operating result','profit',show?r.result:null,'Before taxes and owner draws')+'</div>';};
@@ -82,6 +82,21 @@ function transactionInbox(){
  return '<div class="tx-filters" aria-label="Transaction filters">'+filters.map(([id,label,n])=>'<button type="button" data-tx-filter="'+id+'" class="'+(txFilter===id?'selected':'')+'" aria-pressed="'+(txFilter===id)+'">'+label+' <span>'+n+'</span></button>').join('')+'</div>'+transactionRows(txLimit,true,filtered)+'<div class="tx-footer"><p>Showing '+Math.min(txLimit,filtered.length)+' of '+filtered.length+' business transactions this month. Pending activity cannot be edited.</p>'+(filtered.length>txLimit?'<button class="review-save" data-tx-more>Show more</button>':'')+'</div>';
 }
 const financeLink='<a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#banks">Manage account assignments in Fernandes Finances →</a>';
+function taxWorkspace(){
+ const t=live.taxWorkspace;
+ if(!t)return card('Tax reserve',null,null,empty('taxes','Tax planning is not available','Reload to retrieve the updated business tax plan.'));
+ const s=t.settings,working=authStatus==='working',disabled=working?' disabled':'';
+ const draft=taxDraft?.revision===s.revision?taxDraft:null;
+ const value=name=>escapeHTML(draft?.[name]??s[name]??'');
+ const input=(name,label,type,attrs='')=>'<label class="tax-field"><span>'+label+'</span><input name="'+name+'" type="'+type+'" value="'+value(name)+'" '+attrs+disabled+'></label>';
+ const form='<form id="businessTaxForm" data-revision="'+s.revision+'"><div class="tax-fields">'+input('targetAmount','Reserve target ($)','number','min="0" max="999999999" step="0.01" placeholder="Enter amount"')+input('targetDate','Target date','date')+input('weeklyIncome','Expected weekly income ($)','number','min="0" max="999999999" step="0.01" placeholder="Enter amount"')+input('reserveRate','Reserve contribution (%)','number','min="0" max="100" step="0.01" required')+'</div><p>Set your own target and contribution rate. This cash-savings plan is not a tax liability estimate.</p><button type="submit" class="review-save"'+disabled+'>Save reserve plan</button></form>';
+ const goal=Number.isFinite(s.targetAmount)?Math.round(s.targetAmount*100):null;
+ const pct=goal>0&&Number.isFinite(t.reserveTotal)?Math.max(0,Math.min(100,100*t.reserveTotal/goal)):null;
+ const progress='<div class="reserve-progress"><div><span>Available reserve</span><strong>'+money(t.reserveTotal)+'</strong></div><div><span>Target</span><strong>'+money(goal)+'</strong></div></div>'+(pct===null?'':'<div class="reserve-track" role="progressbar" aria-label="Reserve progress" aria-valuenow="'+Math.round(pct)+'" aria-valuemin="0" aria-valuemax="100"><span style="width:'+pct+'%"></span></div><p>'+Math.round(pct)+'% of your target funded</p>')+'<div class="tax-plan-summary"><div><span>Remaining to save</span><strong>'+money(t.gap)+'</strong></div><div><span>Required weekly saving</span><strong>'+money(t.weeklyRequired)+'</strong></div><div><span>Planned weekly contribution</span><strong>'+money(t.contribution)+'</strong></div></div>'+(t.days!==null&&t.days<0?'<p class="tax-warning">Your selected target date has passed. Update it to plan future contributions.</p>':t.weeklyRequired!==null&&t.contribution!==null&&t.contribution<t.weeklyRequired?'<p class="tax-warning">Your planned weekly contribution is '+money(t.weeklyRequired-t.contribution)+' below the weekly amount needed for this target.</p>':'');
+ const schedule=t.schedule?.length?'<details class="tax-schedule"><summary>Weekly savings schedule ('+t.schedule.length+' contributions)</summary>'+table(['Date','Save','Remaining'],t.schedule.map(r=>'<tr><td>'+escapeHTML(r.date)+'</td><td>'+money(r.amount)+'</td><td>'+money(r.remaining)+'</td></tr>').join(''))+'</details>':'<p>Choose a target amount and date, with a connected reserve balance, to calculate the schedule.</p>';
+ const payments=t.payments.length?'<div class="transaction-list">'+t.payments.map(r=>'<div class="transaction-row"><div><strong>'+escapeHTML(r.type)+'</strong><small>'+escapeHTML(r.date)+' · '+escapeHTML(r.account)+'</small><small>'+ (r.confirmed?'Confirmed estimated payment · Tax year '+escapeHTML(r.taxYear):'Not matched to estimated payment evidence')+'</small></div><strong>'+money(r.amountCents)+'</strong></div>').join('')+'</div>':empty('taxes','No tax withdrawals in available history','Sync your business banks to check for new activity.');
+ return '<div class="stats">'+liveMetric('Tax reserve balance','reserve',live.reserveTotal,'Available business reserve',true)+liveMetric('Classified tax payments','taxes',live.complete?live.report.tax:null,'Posted in selected month')+liveMetric('Transfers into reserve','income',live.complete?live.report.reserveIn:null,'Selected month')+liveMetric('Transfers out of reserve','expenses',live.complete?live.report.reserveOut:null,'Selected month')+'</div><div class="layout">'+card('Reserve savings plan',null,null,form)+card('Target progress',null,null,progress)+'</div><div class="full">'+card('Weekly schedule',null,null,schedule)+'</div><div class="full">'+card('Business tax payment activity · '+escapeHTML(t.year),null,null,'<div class="tax-plan-summary"><div><span>Observed withdrawals</span><strong>'+money(t.observedTotal)+'</strong></div><div><span>Matched estimated evidence</span><strong>'+money(t.confirmedTotal)+'</strong></div></div><p>Available bank history only, not a full-year tax total. Reserve transfers are not tax payments. Existing confirmed estimates are matched without adding them again.</p>'+payments+'<a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#taxTracker">Review payment allocation in Fernandes Finances →</a>')+'</div>';
+}
 const livePages={
  overview:()=>liveMetrics()+'<div class="layout">'+card('Business accounts','accounts','Manage',actualAccounts())+card('Recent activity','transactions','Review',transactionRows(6))+'</div><div class="layout">'+card('Income by source','income','View sources',breakdown(live.report.income))+card('Tax reserve','taxes','Manage taxes','<div class="amount">'+money(live.reserveTotal)+'</div><p>Available in assigned tax reserve accounts</p>')+'</div>'+card('Quick tools',null,null,tools()),
  accounts:()=>card('Business accounts',null,null,actualAccounts()+financeLink),
@@ -89,7 +104,7 @@ const livePages={
  income:()=>card('Classified income sources',null,null,breakdown(live.report.income)),
  expenses:()=>card('Classified operating expenses',null,null,breakdown(live.report.expenses)),
  profit:()=>liveMetrics()+'<div class="layout">'+card('Revenue',null,null,breakdown(live.report.income))+card('Operating expenses',null,null,breakdown(live.report.expenses))+'</div>'+card('Other activity excluded from operating result',null,null,table(['Type','Amount'],[['Owner transfers out',live.report.ownerOut],['Owner transfers in',live.report.ownerIn],['Tax payments',live.report.tax],['Debt payments',live.report.debt],['Unclassified inflows',live.report.reviewIn],['Unclassified outflows',live.report.reviewOut]].map(([label,n])=>'<tr><td>'+label+'</td><td>'+money(n)+'</td></tr>').join(''))),
- taxes:()=>'<div class="stats">'+liveMetric('Tax reserve balance','reserve',live.reserveTotal,'Available cash')+liveMetric('Tax payments','taxes',live.complete?live.report.tax:null,'Classified posted payments')+liveMetric('Transfers into reserve','income',live.complete?live.report.reserveIn:null,'Posted account transfers')+liveMetric('Transfers out of reserve','expenses',live.complete?live.report.reserveOut:null,'Posted account transfers')+'</div>'+card('Tax management',null,null,'<p>Bank activity only. Tax liability, payment records and reserve planning remain in Fernandes Finances.</p><a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#taxTracker">Open tax tracker →</a>'),
+ taxes:taxWorkspace,
  rules:()=>card('Transaction rules',null,null,'<p>Your saved business transaction rules are applied by the finance server. Create or edit those rules in Fernandes Finances.</p><a class="textlink" href="https://personal-finance-landing.vercel.app/finance.html#rules">Manage transaction rules →</a>')
 };
 function renderAuth(){
@@ -110,6 +125,7 @@ function renderAuth(){
 }
 window.addEventListener('business-state',e=>{
  const {status,data,message,month}=e.detail;authStatus=status;live=status==='ready'||status==='working'?data:null;authMessage=message||'';selectedMonth=month||'';
+ if(status==='signedOut'||status==='error'||(live?.taxWorkspace?.settings&&taxDraft?.revision!==live.taxWorkspace.settings.revision))taxDraft=null;
  renderAuth();if(current!=='tools')render(false);
 });
 let current;
@@ -128,6 +144,11 @@ function render(scroll=true){
  if($('moreDialog').open)$('moreDialog').close();
  if(scroll)window.scrollTo(0,0);
 }
+document.addEventListener('input',e=>{
+ const form=e.target.closest('#businessTaxForm');if(!form)return;
+ taxDraft={revision:Number(form.dataset.revision)};
+ for(const name of ['targetAmount','targetDate','weeklyIncome','reserveRate'])taxDraft[name]=form.elements.namedItem(name).value;
+});
 $('closeMore').addEventListener('click',()=>$('moreDialog').close());
 document.addEventListener('click',async e=>{
  const filter=e.target.closest('[data-tx-filter]');if(filter){txFilter=filter.dataset.txFilter;txLimit=40;render(false);return;}
