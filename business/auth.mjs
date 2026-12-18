@@ -6,7 +6,7 @@ const app=initializeApp({apiKey:"AIzaSyA1hOmbUtYsZ8aV6dFll-Q_kI7EO1U_6cU",authDo
 const auth=getAuth(app);
 const provider=new GoogleAuthProvider();
 provider.setCustomParameters({prompt:'select_account'});
-const endpoint='https://fernandes-finances.vercel.app/api/business';
+const endpoint='/api/finance-business';
 const persistence=setPersistence(auth,browserSessionPersistence);
 let generation=0,controller=null,month=localMonth(),lastData=null,busy=false,polling=false;
 function localMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
@@ -23,12 +23,12 @@ async function reload(action=location.hash==='#mileage'?'businessMileageRead':'b
  emit(previous?'working':'loading',previous,action==='businessSync'?'Syncing business banks…':action==='businessReview'?'Saving category…':action==='businessSeen'?'Marking transaction seen…':action==='businessTaxSave'?'Saving business tax reserve plan…':action==='businessMileageSave'?'Saving mileage log…':action==='businessMileageImport'?'Importing reviewed Gridwise mileage…':'Loading saved business data…');
  try{
   const token=await user.getIdToken();
-  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,month,...fields}),signal:controller.signal,cache:'no-store',credentials:'omit'});
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,month,...fields}),signal:controller.signal,cache:'no-store',credentials:'same-origin'});
   if(g!==generation||auth.currentUser!==user)return;
-  const data=await response.json();
+  let data;try{data=await response.json();}catch{throw new Error('The secure connection returned an unexpected response. Reload this page and try again.');}
   if(g!==generation||auth.currentUser!==user)return;
   if(response.status===401||response.status===403){cancel();lastData=null;busy=false;await signOut(auth);emit('signedOut',null,'Access denied. Sign in with your authorized Google account.');return;}
-  if(!response.ok)throw new Error(response.status===409?(mileageAction?'Mileage log changed in another session. Reload and preview again.':'Bank data changed in another session. Reload and try again.'):action==='businessMileageImport'?'Gridwise import could not be saved. No new records were confirmed. Reload before retrying.':'The requested business update could not be completed. Try again.');
+  if(!response.ok)throw new Error(data.code==='BUSINESS_UPSTREAM_UNAVAILABLE'?'The secure finance connection is unavailable. Reload before retrying any submitted update.':response.status===409?(mileageAction?'Mileage log changed in another session. Reload and preview again.':'Bank data changed in another session. Reload and try again.'):action==='businessMileageImport'?'Gridwise import could not be saved. No new records were confirmed. Reload before retrying.':'The requested business update could not be completed. Try again.');
   lastData=mileageAction?{...(previous||{month,mileageOnly:true}),mileage:data.mileage}:data;busy=false;
   const message=action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':action==='businessMileageSave'?'Mileage log saved.':action==='businessMileageImport'?'Gridwise import complete: '+data.importResult.imported+' saved, '+data.importResult.duplicates+' duplicate and '+data.importResult.overlaps+' overlapping rows skipped.':'';
   emit('ready',lastData,message);
@@ -75,7 +75,7 @@ async function pollTax(){
  polling=true;const g=generation,user=auth.currentUser,selected=month;
  try{
   const token=await user.getIdToken();
-  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'businessSnapshot',month:selected}),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000)});
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'businessSnapshot',month:selected}),cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(30000)});
   if(g!==generation||auth.currentUser!==user||month!==selected||!canPollTax())return;
   if(response.status===401||response.status===403){await signOut(auth);return;}
   if(!response.ok)return;
