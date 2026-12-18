@@ -1,0 +1,7 @@
+{
+  "name": "fernandes-transports",
+  "private": true,
+  "dependencies": {
+    "@vercel/oidc": "6.0.1"
+  }
+}
