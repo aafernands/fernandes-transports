@@ -1,6 +1,27 @@
 {
   "framework": null,
   "outputDirectory": ".",
-  "redirects": [{"source": "/", "destination": "/business/", "permanent": false}],
-  "headers": [{"source": "/business/(.*)", "headers": [{"key": "X-Robots-Tag", "value": "noindex, nofollow"}]}]
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/business/",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/business/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/finance-business.mjs": {
+      "maxDuration": 180
+    }
+  }
 }
