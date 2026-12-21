@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {createWorkspaceAuth} from '../api/workspace-auth.mjs';
+import {createProxy} from '../api/finance-business.mjs';
+const ORIGIN='https://fernandes-transports.vercel.app',token='a'.repeat(43);
+test('top-level handoff uses host-only state cookie and only issues scoped cookie after valid code exchange',async()=>{
+ let call;
+ const handler=createWorkspaceAuth({token:async()=>'trust',production:()=>true,now:()=>1800000000000,fetcher:async(url,options)=>{call={url,options};return Response.json({grant:token,expiresAt:1800086400});}});
+ const start=await handler(new Request(ORIGIN+'/api/workspace-auth?action=start'));
+ assert.equal(start.status,303);
+ const flow=start.headers.get('set-cookie').split(';')[0];
+ const [state,verifier]=flow.split('=')[1].split('.');
+ const location=new URL(start.headers.get('location'));
+ assert.equal(location.searchParams.get('state'),state);
+ assert.equal(location.searchParams.get('challenge'),createHash('sha256').update(verifier).digest('hex'));
+ assert.match(start.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/);
+ assert(!start.headers.get('set-cookie').includes('Domain='));
+ const bad=await handler(new Request(ORIGIN+'/api/workspace-auth?action=callback&state='+token+'&code='+token,{headers:{cookie:flow}}));
+ assert.match(bad.headers.get('location'),/workspace_error/);assert.equal(call,undefined);
+ const response=await handler(new Request(ORIGIN+'/api/workspace-auth?action=callback&state='+state+'&code='+token,{headers:{cookie:flow}}));
+ assert.equal(response.headers.get('location'),ORIGIN+'/business/');
+ assert.match(response.headers.get('set-cookie'),/__Host-alex-transports=/);
+ assert.equal(JSON.parse(call.options.body).verifier,verifier);
+});
+test('proxy requires cookie before marker becomes an upstream business grant',async()=>{
+ let headers;
+ const proxy=createProxy({getToken:async()=>'trust',isProduction:()=>true,requestUpstream:async(url,options)=>{headers=options.headers;return Response.json({month:'2026-12'},{headers:{'access-control-allow-origin':ORIGIN}});}});
+ const req=(cookie,action='businessSnapshot')=>new Request(ORIGIN+'/api/finance-business',{method:'POST',headers:{origin:ORIGIN,'content-type':'application/json',authorization:'Bearer workspace-session-v1-cookie',...(cookie?{cookie}:{})},body:JSON.stringify({action,month:'2026-12'})});
+ assert.equal((await proxy(req())).status,401);
+ assert.equal((await proxy(req('__Host-alex-transports='+token,'list'))).status,400);
+ assert.equal((await proxy(req('__Host-alex-transports='+token))).status,200);
+ assert.equal(headers.Authorization,'Workspace '+token);
+});

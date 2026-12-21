@@ -34,7 +34,12 @@ export function createProxy({
       if (request.headers.get('origin') !== ORIGIN)
         return json({ error: 'Origin not allowed.' }, 403);
       authorization = request.headers.get('authorization') || '';
-      if (!/^Bearer [A-Za-z0-9_.-]{20,8192}$/.test(authorization))
+      if(authorization==='Bearer workspace-session-v1-cookie'){
+        const values=(request.headers.get('cookie')||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith('__Host-alex-transports='));
+        const grant=values.length===1?values[0].slice('__Host-alex-transports='.length):'';
+        if(!/^[A-Za-z0-9_-]{43}$/.test(grant))return json({error:'Sign in again.'},401);
+        authorization='Workspace '+grant;
+      }else if (!/^Bearer [A-Za-z0-9_.-]{20,8192}$/.test(authorization))
         return json({ error: 'Sign in again.' }, 401);
       if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || ''))
         return json({ error: 'Invalid content type.' }, 415);
