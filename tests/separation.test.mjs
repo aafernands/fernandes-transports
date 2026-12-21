@@ -1,0 +1,29 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const script=readFileSync(new URL('../business/dashboard.js',import.meta.url),'utf8');
+function setup(){
+ const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,{open:false,innerHTML:'',textContent:'',addEventListener(){}});return elements.get(id)};
+ const context=vm.createContext({document:{getElementById:el,addEventListener(){}},window:{addEventListener(){},scrollTo(){}},location:{hash:'#profit'},setTimeout(){}});
+ vm.runInContext(script,context);
+ const report={revenue:10000,operating:1500,result:8500,income:[{label:'=custom',cents:10000}],expenses:[{label:'Fuel',cents:1500}],ownerOut:0,ownerIn:0,tax:0,debt:0};
+ context.fixture={report,complete:false,annual:{year:'2026',through:'2026-12-21',available:true,complete:false,report,periods:[{month:'2026-01',available:false,future:false,revenue:null,operating:null,result:null},{month:'2026-12',available:true,complete:false,future:false,revenue:10000,operating:1500,result:8500}]},daily:{postedRevenue:10000}};
+ vm.runInContext("live=fixture; selectedMonth='2026-12'; reportPeriod='year';",context);
+ return context;
+}
+test('annual report displays available numbers and compresses unavailable months',()=>{
+ const c=setup(),html=vm.runInContext('profitReport()',c);
+ assert.match(html,/\$100\.00/);assert.match(html,/\$85\.00/);assert.match(html,/1 unavailable month/);assert.match(html,/Export available CSV/);
+ assert.match(html,/not zero/);
+ const csv=vm.runInContext('annualCSV(live.annual)',c);
+ assert.match(csv,/"2026-01","Unavailable","","",""/);
+ assert.match(csv,/"'=custom","100.00"/);
+ assert.match(csv,/"2026-12","Partial history","100.00","15.00","85.00"/);
+});
+test('overview links to the existing daily earnings target without fabricating a target',()=>{
+ const c=setup(),html=vm.runInContext('earningsCard()',c);
+ assert.match(html,/fernandes-finances\.vercel\.app\/finance\.html#earningsTarget/);
+ assert.match(html,/\$100\.00/);
+ assert.match(html,/posting dates, not work dates/);
+});

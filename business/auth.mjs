@@ -78,25 +78,25 @@ document.addEventListener('change',e=>{if(e.target.id==='businessMonth'&&/^20\d{
 if(new URLSearchParams(location.search).has('workspace_error')){first=false;clearFlow();signedOut('Workspace sign-in could not be completed. Try again.');}else reload();
 
 // Quiet stored-snapshot refresh: no Plaid calls.
-function canPollTax(){return location.hash==='#taxes'&&document.visibilityState==='visible'&&!busy&&!!lastData&&!lastData.mileageOnly&&!!auth.currentUser&&!document.querySelector('#businessTaxForm[data-dirty=true],dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]');}
-async function pollTax(){
- if(polling||!canPollTax())return;
+function canPollSnapshot(){return ['', '#overview','#transactions','#income','#expenses','#profit','#taxes','#accounts','#rules'].includes(location.hash)&&document.visibilityState==='visible'&&!busy&&!!lastData&&!lastData.mileageOnly&&!!auth.currentUser&&!document.querySelector('#businessTaxForm[data-dirty=true],dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&![...document.querySelectorAll('[data-business-review] select')].some(s=>s.value!==(s.querySelector('option[selected]')?.value||''));}
+async function pollSnapshot(){
+ if(polling||!canPollSnapshot())return;
  polling=true;const g=generation,user=auth.currentUser,selected=month;
  try{
   const token=await user.getIdToken();
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'businessSnapshot',month:selected}),cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(30000)});
-  if(g!==generation||auth.currentUser!==user||month!==selected||!canPollTax())return;
+  if(g!==generation||auth.currentUser!==user||month!==selected||!canPollSnapshot())return;
   if(response.status===401||response.status===403){signedOut('Your secure session has expired.');return;}
   if(!response.ok)return;
   const next=await response.json();
-  if(g!==generation||auth.currentUser!==user||month!==selected||!canPollTax())return;
+  if(g!==generation||auth.currentUser!==user||month!==selected||!canPollSnapshot())return;
   if(JSON.stringify(next)!==JSON.stringify(lastData)){lastData=next;emit('ready',next);}
  }catch{}finally{polling=false;}
 }
-setInterval(pollTax,30000);
-window.addEventListener('focus',pollTax);
-window.addEventListener('hashchange',pollTax);
-document.addEventListener('visibilitychange',pollTax);
+setInterval(pollSnapshot,30000);
+window.addEventListener('focus',pollSnapshot);
+window.addEventListener('hashchange',pollSnapshot);
+document.addEventListener('visibilitychange',pollSnapshot);
 
 window.addEventListener('hashchange',()=>{if(busy||!auth.currentUser)return;if(location.hash==='#mileage'&&!lastData?.mileage)reload('businessMileageRead');else if(location.hash!=='#mileage'&&(!lastData||lastData.mileageOnly))reload('businessSnapshot');});
 
