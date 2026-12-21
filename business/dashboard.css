@@ -18,3 +18,18 @@ main{width:100%;max-width:1540px;min-width:0;margin:0 auto;padding:34px 38px 28p
 .report-legend{display:flex;gap:18px;margin:0 0 12px;color:var(--muted);font-size:12px}.report-legend span{display:flex;align-items:center;gap:6px}.report-legend i{width:10px;height:10px;background:#24725d;border-radius:3px}.report-legend span+span i{background:#c58d64}
 .report-month{padding:12px 0;border-top:1px solid var(--line);display:grid;gap:8px}.report-month-head,.report-month-result{display:flex;justify-content:space-between;align-items:center;gap:8px}.report-month-head small,.report-month-result span{font-size:12px;color:var(--muted)}.report-month-result strong{font-variant-numeric:tabular-nums}.report-bar-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(86px,auto);gap:12px;align-items:center}.report-bar-row strong{text-align:right;font-size:13px;font-variant-numeric:tabular-nums}.report-bar{background:#edf0ec;height:10px;border-radius:5px;overflow:hidden}.report-bar span{display:block;height:100%;background:#24725d;border-radius:5px}.report-bar.expenses span{background:#c58d64}.report-missing{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}.report-missing summary,.card details summary{cursor:pointer;color:var(--green);font-weight:650;min-height:40px;padding:8px 0}.report-note{margin:14px 0;font-size:12px}
 @media(max-width:620px){.earnings-bridge{grid-template-columns:1fr;gap:12px}.earnings-bridge>div+div{padding:12px 0 0;border-left:0;border-top:1px solid var(--line)}.report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.report-stats .metric:last-child{grid-column:1/-1}.report-header .section-head{align-items:flex-start}.report-controls{width:100%}.report-controls button{flex:1}.report-month-head{flex-wrap:wrap}.report-month-head small{white-space:nowrap}}
+
+/* Rolling daily earnings: compact on phones, shared plan stays in Finances. */
+.earnings-focus{margin-bottom:16px;display:grid;gap:12px;min-width:0}
+.earnings-focus .section-head{margin:0;gap:8px;flex-wrap:wrap;align-items:center}
+.earnings-focus .section-head h2{margin:0}.earnings-focus .section-head .textlink{font-size:13px}
+.earnings-hero{background:var(--mint);padding:16px;border-radius:12px;min-width:0}
+.earnings-hero .amount{font-size:clamp(32px,5vw,46px);font-variant-numeric:tabular-nums;margin:4px 0;overflow-wrap:anywhere;color:var(--green)}
+.earnings-focus small{display:block;color:var(--muted);font-size:12px;line-height:1.4}
+.earnings-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.earnings-pair>div{min-width:0;padding:4px 0}.earnings-pair>div+div{border-left:1px solid var(--line);padding-left:12px}
+.earnings-pair strong{display:block;font-size:clamp(17px,3vw,23px);margin:3px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.earnings-progress .reserve-track{margin:0 0 5px}.earnings-progress small{text-align:right}
+.earnings-warning{padding:9px 10px;background:#f7efdc;color:#72572a;border-radius:8px;font-size:12px;margin:0}
+.earnings-focus .earnings-explain summary{min-height:0;padding:3px 0;font-size:12px}.earnings-explain p{font-size:12px;margin-top:6px}
+@media(min-width:850px){.earnings-focus{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}.earnings-focus .section-head,.earnings-focus .earnings-warning,.earnings-focus .earnings-explain,.earnings-focus .earnings-progress{grid-column:1/-1}}

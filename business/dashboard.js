@@ -145,8 +145,18 @@ function mileageWorkspace(){
 const personalURL='https://fernandes-finances.vercel.app/finance.html';
 const personalLink=(section,label)=>'<a class="textlink" href="'+personalURL+'#'+section+'">'+label+' →</a>';
 function earningsCard(){
- const d=live.daily;
- return '<section class="card earnings-bridge"><div><p>Today’s posted business revenue</p><div class="amount">'+money(d?.postedRevenue)+'</div><small>Bank posting dates, not work dates. Pending earnings are excluded.</small></div><div><h2>Daily earnings goal</h2><p>Your bills and tax deadlines determine your required earnings in Finances.</p>'+personalLink('earningsTarget','View required daily earnings')+'</div></section>';
+ const g=live.earningsTarget,d=live.daily;
+ const edit=personalLink('earningsTarget','Manage plan');
+ if(!g||g.state==='unavailable'){
+  return '<section class="card earnings-focus"><div class="section-head"><h2>Daily earnings</h2>'+edit+'</div><div class="earnings-hero"><small>Today’s posted business revenue</small><div class="amount">'+money(d?.postedRevenue)+'</div></div><small>Plan target unavailable. Bank posting dates, not work dates.</small></section>';
+ }
+ const active=g.state==='active'&&g.scheduledToday,remaining=active?g.remainingToday:null;
+ const status=g.state==='expired'?'Plan deadline passed':g.state==='upcoming'?'Plan starts later':g.state==='no-workdays'?'No scheduled workdays left':!g.scheduledToday?'Rest day in your plan':g.provisional?'Estimated · check data below':'Synced from Finances';
+ const pct=Number.isFinite(g.rollingTarget)&&g.rollingTarget>0?Math.max(0,Math.min(100,Math.round(g.postedToday/g.rollingTarget*100))):null;
+ const asOf=g.incomeAsOf?new Date(g.incomeAsOf).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):null;
+ const warning=g.historyIncomplete?'Bank history is incomplete or stale. Refresh in Finances for a complete target.':g.cashUnavailable?'Current available cash could not be verified. Estimate uses $0 bank cash.':g.manualCash?'Using your manual cash override. Keep it current.':'';
+ const label=active?'Still to earn today':'Required per workday';
+ return '<section class="card earnings-focus"><div class="section-head"><h2>Daily earnings</h2>'+edit+'</div><div class="earnings-hero"><small>'+label+'</small><div class="amount">'+money(active?remaining:g.requiredPerWorkday)+'</div><small>'+escapeHTML(status)+'</small></div><div class="earnings-pair"><div><small>Posted today</small><strong>'+money(g.postedToday)+'</strong></div><div><small>'+(active?'Today’s rolling target':'Required / workday')+'</small><strong>'+money(active?g.rollingTarget:g.requiredPerWorkday)+'</strong></div></div>'+(pct===null?'':'<div class="earnings-progress"><div class="reserve-track" role="progressbar" aria-label="Rolling earnings progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><span style="width:'+pct+'%"></span></div><small>'+pct+'% of rolling target</small></div>')+(warning?'<p class="earnings-warning" role="status">'+warning+'</p>':'')+'<details class="earnings-explain"><summary>How this works</summary><p>The requirement comes from your saved Finances plan and changes as cash and commitments change. Posted gig/business earnings are not subtracted again. Today’s rolling target is posted income plus the current remaining requirement, not a fixed morning goal. Pending earnings and owner transfers are excluded. Posting dates, not work dates.'+(asOf?' Bank data as of '+escapeHTML(asOf)+' ET.':'')+' The forecast does not guarantee on-time payments.</p></details></section>';
 }
 const coverageLabel=p=>p.future?'Future':!p.available?'Unavailable':p.complete?'Imported coverage':'Partial history';
 function profitReport(){

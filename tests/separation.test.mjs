@@ -27,3 +27,17 @@ test('overview links to the existing daily earnings target without fabricating a
  assert.match(html,/\$100\.00/);
  assert.match(html,/posting dates, not work dates/);
 });
+test('daily target shows rolling requirement, posted amount and progress without double subtraction',()=>{
+ const c=setup();
+ vm.runInContext("live.earningsTarget={state:'active',scheduledToday:true,requiredPerWorkday:30000,remainingToday:30000,postedToday:10000,rollingTarget:40000,provisional:false};",c);
+ const html=vm.runInContext('earningsCard()',c);
+ for(const value of ['Still to earn today','$300.00','$100.00','$400.00','25% of rolling target','not subtracted again'])assert.ok(html.includes(value),value);
+});
+test('incomplete or expired goals do not invent a rolling target or progress',()=>{
+ const c=setup();
+ vm.runInContext("live.earningsTarget={state:'active',scheduledToday:true,requiredPerWorkday:30000,remainingToday:30000,postedToday:null,rollingTarget:null,provisional:true,historyIncomplete:true};",c);
+ let html=vm.runInContext('earningsCard()',c);
+ assert.match(html,/Bank history is incomplete/);assert.ok(!html.includes('role="progressbar"'));
+ vm.runInContext("live.earningsTarget={state:'expired',scheduledToday:false,requiredPerWorkday:null,postedToday:10000};",c);
+ html=vm.runInContext('earningsCard()',c);assert.match(html,/Plan deadline passed/);assert.ok(!html.includes('Still to earn today'));
+});
