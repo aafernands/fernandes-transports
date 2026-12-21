@@ -165,8 +165,8 @@ function renderAuth(){
    controls.innerHTML='<span class="preview"><span></span> Connecting</span>';
    notice.innerHTML='<strong>Secure business workspace</strong><span>Restoring your session or loading saved business bank data…</span>';
  }else{
-   controls.innerHTML=authStatus==='signedOut'?button('login','Sign in with Google'):button('refresh','Retry')+button('logout','Sign out');
-   notice.innerHTML='<strong>'+ (authStatus==='signedOut'?'Private business workspace':'Connection unavailable')+'</strong><span>'+escapeHTML(authMessage||(authStatus==='signedOut'?'Sign in to access business bank data. Delivery tools remain available.':'Retry the connection.'))+'</span>';
+   controls.innerHTML=authStatus==='signedOut'?button('login','Continue to Alex Workspace'):button('refresh','Retry')+button('logout','Sign out');
+   notice.innerHTML='<strong>'+ (authStatus==='signedOut'?'Private business workspace':'Connection unavailable')+'</strong><span>'+escapeHTML(authMessage||(authStatus==='signedOut'?'Continue through Alex Workspace to access business bank data. Delivery tools remain available.':'Retry the connection.'))+'</span>';
  }
 }
 window.addEventListener('business-mileage-discard',()=>{mileageDraft=null;mileageLimit=30;clearGridwise();});
