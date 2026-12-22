@@ -27,11 +27,12 @@ test('overview links to the existing daily earnings target without fabricating a
  assert.match(html,/\$100\.00/);
  assert.match(html,/posting dates, not work dates/);
 });
-test('daily target shows rolling requirement, posted amount and progress without double subtraction',()=>{
+test('daily target shows one remaining requirement and posted income without double subtraction',()=>{
  const c=setup();
  vm.runInContext("live.earningsTarget={state:'active',scheduledToday:true,requiredPerWorkday:30000,remainingToday:30000,postedToday:10000,rollingTarget:40000,provisional:false};",c);
  const html=vm.runInContext('earningsCard()',c);
- for(const value of ['Still to earn today','$300.00','$100.00','$400.00','25% of rolling target','not subtracted again'])assert.ok(html.includes(value),value);
+ for(const value of ['Still to earn today','$300.00','$100.00','not subtracted again'])assert.ok(html.includes(value),value);
+ assert.doesNotMatch(html,/\$400\.00|rolling target|progressbar/);
 });
 test('incomplete or expired goals do not invent a rolling target or progress',()=>{
  const c=setup();
@@ -45,16 +46,17 @@ test('daily allocation shows exactly the new earnings split and timing warning, 
  const c=setup();
  vm.runInContext("live.earningsTarget={state:'active',scheduledToday:true,remainingToday:30000,provisional:true,allocation:{total:30000,parts:[{id:'reserve',amount:7500},{id:'bills',amount:12500},{id:'irs',amount:10000}],reserveActive:true,timingGap:5000}};",c);
  const html=vm.runInContext('allocationCard()',c);
- for(const v of ['Estimated set-asides','$300.00','$75.00','$125.00','$100.00','$50.00','No money has been moved.','data-earnings-allocation','#earningsForecast'])assert.ok(html.includes(v),v);
- assert.ok(!html.includes('data-earnings-allocation open'));
+ for(const v of ['Estimated allocation','$75.00','$125.00','$100.00','$50.00','No money has been moved.','data-earnings-allocation','#earningsForecast'])assert.ok(html.includes(v),v);
+ assert.ok(!html.includes('data-earnings-allocation open'));assert.doesNotMatch(html,/\$300\.00/);
  vm.runInContext("live.earningsTarget.allocation.parts[0].amount=7501",c);
  assert.equal(vm.runInContext('allocationCard()',c),'');
  vm.runInContext("live.earningsTarget.allocation.parts[0]={id:'<script>',amount:7500}",c);
  assert.equal(vm.runInContext('allocationCard()',c),'');
 });
-test('business overview shows next due amount, timing-aware target and average distinctly',()=>{
+test('business overview shows the shared target without repeating personal debt numbers',()=>{
  const c=setup();
  vm.runInContext("live.earningsTarget={state:'active',scheduledToday:true,requiredPerWorkday:27600,remainingToday:42500,postedToday:10000,rollingTarget:52500,timing:{nextDate:'2026-12-23',nextAmount:7400,initialBillGap:109548,bindingDate:'2026-12-23',undated:130000}}",c);
  const html=vm.runInContext('earningsCard()',c);
- for(const v of ['$425.00','$276.00','Next outstanding payment','Dec 23','$74.00','$1,095.48','$1,300.00','#earningsForecast'])assert.ok(html.includes(v),v);
+ for(const v of ['$425.00','Personal payment needs attention','#earningsForecast'])assert.ok(html.includes(v),v);
+ for(const v of ['$276.00','Next outstanding payment','$74.00','$1,095.48','$1,300.00'])assert.ok(!html.includes(v),v);
 });

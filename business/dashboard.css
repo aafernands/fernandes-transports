@@ -49,3 +49,16 @@ main{width:100%;max-width:1540px;min-width:0;margin:0 auto;padding:34px 38px 28p
 .earnings-next{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 12px;background:#f1f4f0;border-radius:10px}
 .earnings-next strong{display:block;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.earnings-next>p,.earnings-next>small{grid-column:1/-1}.earnings-next .textlink{font-size:12px}
 @media(min-width:850px){.earnings-next{grid-column:1/-1}}
+
+/* One work target; actuals and tools stay separate. */
+.earnings-posted{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.earnings-posted strong{font-size:20px;font-variant-numeric:tabular-nums}
+.daily-allocation>summary,.business-fold>summary{cursor:pointer;font-size:15px;min-height:40px;align-content:center}
+.daily-allocation>summary strong{display:block}
+.daily-allocation:not([open]){display:block}
+.daily-allocation[open]>summary{margin-bottom:8px}
+.business-focus-summary{margin-bottom:16px}
+.business-focus-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:6px 0 12px}
+.business-focus-rows>div{min-width:0;padding:8px 0;border-bottom:1px solid var(--line)}
+.business-focus-rows small{display:block;color:var(--muted);font-size:12px}
+.business-focus-rows strong{display:block;margin-top:5px;font-size:clamp(18px,4vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
