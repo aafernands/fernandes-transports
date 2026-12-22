@@ -52,3 +52,9 @@ test('daily allocation shows exactly the new earnings split and timing warning, 
  vm.runInContext("live.earningsTarget.allocation.parts[0]={id:'<script>',amount:7500}",c);
  assert.equal(vm.runInContext('allocationCard()',c),'');
 });
+test('business overview shows next due amount, timing-aware target and average distinctly',()=>{
+ const c=setup();
+ vm.runInContext("live.earningsTarget={state:'active',scheduledToday:true,requiredPerWorkday:27600,remainingToday:42500,postedToday:10000,rollingTarget:52500,timing:{nextDate:'2026-12-23',nextAmount:7400,initialBillGap:109548,bindingDate:'2026-12-23',undated:130000}}",c);
+ const html=vm.runInContext('earningsCard()',c);
+ for(const v of ['$425.00','$276.00','Next outstanding payment','Dec 23','$74.00','$1,095.48','$1,300.00','#earningsForecast'])assert.ok(html.includes(v),v);
+});

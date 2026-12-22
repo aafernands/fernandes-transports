@@ -46,3 +46,6 @@ main{width:100%;max-width:1540px;min-width:0;margin:0 auto;padding:34px 38px 28p
 .daily-allocation details summary{padding:6px 0;min-height:36px;font-size:13px}.daily-allocation details p,.daily-allocation>p:not(.earnings-warning){font-size:12px;margin:4px 0 0;color:var(--muted)}
 .allocation-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
 .allocation-row>span{display:flex;align-items:center;gap:7px;min-width:0}.allocation-row i{flex:0 0 10px;height:10px;border-radius:3px}.allocation-row strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.earnings-next{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 12px;background:#f1f4f0;border-radius:10px}
+.earnings-next strong{display:block;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.earnings-next>p,.earnings-next>small{grid-column:1/-1}.earnings-next .textlink{font-size:12px}
+@media(min-width:850px){.earnings-next{grid-column:1/-1}}
