@@ -158,6 +158,20 @@ function earningsCard(){
  const label=active?'Still to earn today':'Required per workday';
  return '<section class="card earnings-focus"><div class="section-head"><h2>Daily earnings</h2>'+edit+'</div><div class="earnings-hero"><small>'+label+'</small><div class="amount">'+money(active?remaining:g.requiredPerWorkday)+'</div><small>'+escapeHTML(status)+'</small></div><div class="earnings-pair"><div><small>Posted today</small><strong>'+money(g.postedToday)+'</strong></div><div><small>'+(active?'Today’s rolling target':'Required / workday')+'</small><strong>'+money(active?g.rollingTarget:g.requiredPerWorkday)+'</strong></div></div>'+(pct===null?'':'<div class="earnings-progress"><div class="reserve-track" role="progressbar" aria-label="Rolling earnings progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><span style="width:'+pct+'%"></span></div><small>'+pct+'% of rolling target</small></div>')+(warning?'<p class="earnings-warning" role="status">'+warning+'</p>':'')+'<details class="earnings-explain"><summary>How this works</summary><p>The requirement comes from your saved Finances plan and changes as cash and commitments change. Posted gig/business earnings are not subtracted again. Today’s rolling target is posted income plus the current remaining requirement, not a fixed morning goal. Pending earnings and owner transfers are excluded. Posting dates, not work dates.'+(asOf?' Bank data as of '+escapeHTML(asOf)+' ET.':'')+' The forecast does not guarantee on-time payments.</p></details></section>';
 }
+const allocationLabels={reserve:'New tax reserve',irs:'IRS payment goal',bills:'Bills & living costs',arrears:'Past-due bills',work:'Work & maintenance',other:'Other planned expenses',taxAccrued:'Earlier tax reserve gap',openingGap:'Opening cash shortfall',buffer:'Extra plan buffer'};
+function allocationCard(){
+ const g=live.earningsTarget,a=g?.allocation;
+ if(g?.state!=='active'||!g.scheduledToday||!a||!Number.isSafeInteger(a.total)||a.total<0||a.total!==g.remainingToday||!Array.isArray(a.parts)||a.parts.length>Object.keys(allocationLabels).length)return '';
+ const known=a.parts.every(p=>p&&Object.hasOwn(allocationLabels,p.id)&&Number.isSafeInteger(p.amount)&&p.amount>0);
+ if(!known||new Set(a.parts.map(p=>p.id)).size!==a.parts.length||a.parts.reduce((sum,p)=>sum+p.amount,0)!==a.total)return '';
+ const forecast=personalLink('earningsForecast','Cash flow');
+ const date=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)?new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}):'';
+ const reserveNote=!a.reserveActive&&Number.isFinite(a.taxRate)&&date(a.reserveStart)?a.taxRate+'% tax reserve starts '+date(a.reserveStart)+'.':'';
+ const warning=Number.isSafeInteger(a.timingGap)&&a.timingGap>0?'<p class="earnings-warning">Projected cash timing gap: '+money(a.timingGap)+'. Check payment dates in the forecast.</p>':'';
+ const bar=a.total?'<div class="allocation-bar" aria-hidden="true">'+a.parts.map(p=>'<span class="allocation-'+p.id+'" style="width:'+p.amount/a.total*100+'%"></span>').join('')+'</div>':'';
+ const rows=a.parts.map(p=>'<div class="allocation-row"><span><i class="allocation-'+p.id+'" aria-hidden="true"></i>'+allocationLabels[p.id]+'</span><strong>'+money(p.amount)+'</strong></div>').join('');
+ return '<section class="card daily-allocation"><div class="section-head"><h2>Allocate remaining earnings</h2>'+forecast+'</div><div class="allocation-total"><div><small>'+(g.provisional?'Estimated set-asides':'Suggested set-asides')+'</small><strong>'+money(a.total)+'</strong></div><small>New gross earnings only</small></div>'+bar+(a.total?'<details data-earnings-allocation><summary>View allocation breakdown</summary>'+rows+'<p>Starting cash covers the earliest obligations first. New income is divided across remaining needs. '+escapeHTML(reserveNote)+'</p></details>':'<p>No additional earnings required under the saved assumptions.</p>')+warning+'<small>No money has been moved.</small></section>';
+}
 const coverageLabel=p=>p.future?'Future':!p.available?'Unavailable':p.complete?'Imported coverage':'Partial history';
 function profitReport(){
  const a=live.annual,annual=reportPeriod==='year',period=a?.periods.find(p=>p.month===selectedMonth);
@@ -181,7 +195,7 @@ function annualCSV(a){
  return rows.map(row=>row.map((v,i)=>{let s=String(v??'');if(i===0&&/^\s*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}).join(',')).join('\r\n')+'\r\n';
 }
 const livePages={
- overview:()=>earningsCard()+liveMetrics()+'<div class="layout">'+card('Business accounts','accounts','Manage',actualAccounts())+card('Recent activity','transactions','Review',transactionRows(6))+'</div><div class="layout">'+card('Income by source','income','View sources',breakdown(live.report.income))+card('Tax reserve','taxes','Manage taxes','<div class="amount">'+money(live.reserveTotal)+'</div><p>Available in assigned tax reserve accounts</p>')+'</div>'+card('Quick tools',null,null,tools()),
+ overview:()=>earningsCard()+allocationCard()+liveMetrics()+'<div class="layout">'+card('Business accounts','accounts','Manage',actualAccounts())+card('Recent activity','transactions','Review',transactionRows(6))+'</div><div class="layout">'+card('Income by source','income','View sources',breakdown(live.report.income))+card('Tax reserve','taxes','Manage taxes','<div class="amount">'+money(live.reserveTotal)+'</div><p>Available in assigned tax reserve accounts</p>')+'</div>'+card('Quick tools',null,null,tools()),
  accounts:()=>card('Business accounts',null,null,actualAccounts()+financeLink),
  transactions:()=>card('Business transactions',null,null,transactionInbox()),
  income:()=>card('Classified income sources',null,null,breakdown(live.report.income)),
@@ -229,7 +243,9 @@ function render(scroll=true){
  const mobileNames={overview:'Home',transactions:'Activity',profit:'P&L',tools:'Messages'};
  $('mobileNav').innerHTML=mobileIds.map(id=>navLink([id,mobileNames[id]],current)).join('')+'<button class="nav-btn'+(!mobileIds.includes(current)?' active':'')+'" id="openMore">'+icon('more')+'<span>More</span></button>';
  $('moreList').innerHTML=pages.filter(p=>!mobileIds.includes(p[0])).map(p=>navLink(p,current)).join('')+'<a class="nav-btn" href="'+personalURL+'">← Fernandes Finances</a><a class="nav-btn" href="https://alexworkspace.vercel.app/">← Alex Workspace</a>';
+ const allocationWasOpen=!!$('content').querySelector?.('[data-earnings-allocation]')?.open;
  $('content').innerHTML=live&&livePages[current]&&(!live.mileageOnly||current==='mileage')?livePages[current]():pagesHTML[current]();
+ if(allocationWasOpen){const details=$('content').querySelector?.('[data-earnings-allocation]');if(details)details.open=true;}
  if(current==='tools')messages.forEach((m,i)=>{$('message-'+i).value=m[1]});
  if($('moreDialog').open)$('moreDialog').close();
  if(scroll)window.scrollTo(0,0);

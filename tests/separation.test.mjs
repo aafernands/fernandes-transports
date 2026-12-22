@@ -41,3 +41,14 @@ test('incomplete or expired goals do not invent a rolling target or progress',()
  vm.runInContext("live.earningsTarget={state:'expired',scheduledToday:false,requiredPerWorkday:null,postedToday:10000};",c);
  html=vm.runInContext('earningsCard()',c);assert.match(html,/Plan deadline passed/);assert.ok(!html.includes('Still to earn today'));
 });
+test('daily allocation shows exactly the new earnings split and timing warning, without exposing personal details',()=>{
+ const c=setup();
+ vm.runInContext("live.earningsTarget={state:'active',scheduledToday:true,remainingToday:30000,provisional:true,allocation:{total:30000,parts:[{id:'reserve',amount:7500},{id:'bills',amount:12500},{id:'irs',amount:10000}],reserveActive:true,timingGap:5000}};",c);
+ const html=vm.runInContext('allocationCard()',c);
+ for(const v of ['Estimated set-asides','$300.00','$75.00','$125.00','$100.00','$50.00','No money has been moved.','data-earnings-allocation','#earningsForecast'])assert.ok(html.includes(v),v);
+ assert.ok(!html.includes('data-earnings-allocation open'));
+ vm.runInContext("live.earningsTarget.allocation.parts[0].amount=7501",c);
+ assert.equal(vm.runInContext('allocationCard()',c),'');
+ vm.runInContext("live.earningsTarget.allocation.parts[0]={id:'<script>',amount:7500}",c);
+ assert.equal(vm.runInContext('allocationCard()',c),'');
+});
