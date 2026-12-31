@@ -60,3 +60,16 @@ test('business overview shows the shared target without repeating personal debt 
  for(const v of ['$425.00','Personal payment needs attention','#earningsForecast'])assert.ok(html.includes(v),v);
  for(const v of ['$276.00','Next outstanding payment','$74.00','$1,095.48','$1,300.00'])assert.ok(!html.includes(v),v);
 });
+
+test('annual P&L offers historical recovery and exposes incomplete connection ranges safely',()=>{
+ const c=setup();
+ vm.runInContext("live.annual.coverage=[{name:'<img src=x>',institution:'Bank',from:'2026-10-01',through:'2026-12-21'}];",c);
+ const html=vm.runInContext('profitReport()',c);
+ assert.match(html,/data-auth="history-sync"/);
+ assert.match(html,/Incomplete bank history/);
+ assert.match(html,/2026-10-01/);
+ assert.match(html,/&lt;img/);
+ assert.doesNotMatch(html,/<img/);
+ assert.match(html,/0 of 2 elapsed months/);
+ assert.match(vm.runInContext('annualCSV(live.annual)',c),/Account coverage/);
+});

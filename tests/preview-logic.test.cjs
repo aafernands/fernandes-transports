@@ -31,6 +31,8 @@ test('business data is escaped and removed immediately on logout',()=>{
  const data={month:'2026-12',asOf:'2026-12-17T00:00:00Z',complete:true,cashTotal:12345,reserveTotal:0,accounts:[{name:'<img src=x onerror=alert(1)>',institution:'Bank',role:'business',currency:'USD',cash:true,available:123.45}],transactions:[],report:{income:[],expenses:[],revenue:100,operating:0,result:100}};
  f.listeners['business-state']({detail:{status:'ready',data,month:'2026-12'}});
  assert.match(f.get('content').innerHTML,/\$123\.45/);
+ // The compact overview links to the accounts page rather than listing accounts.
+ f.location.hash='#accounts';f.listeners.hashchange();
  assert.match(f.get('content').innerHTML,/&lt;img/);
  assert.ok(!f.get('content').innerHTML.includes('<img'));
  f.listeners['business-state']({detail:{status:'signedOut',data:null}});

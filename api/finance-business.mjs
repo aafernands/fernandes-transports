@@ -4,7 +4,7 @@
 const ORIGIN = 'https://fernandes-transports.vercel.app';
 const UPSTREAM = 'https://fernandes-finances.vercel.app/api/business';
 const ACTIONS = new Set([
-  'businessSnapshot', 'businessSync', 'businessReview', 'businessSeen',
+  'businessSnapshot', 'businessSync', 'businessHistorySync', 'businessReview', 'businessSeen',
   'businessTaxSave', 'businessTaxRead', 'businessMileageRead',
   'businessMileageSave', 'businessMileageImport',
 ]);

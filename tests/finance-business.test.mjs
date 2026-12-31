@@ -55,3 +55,9 @@ test('health probe uses no Firebase credentials and requires actual API denial',
   const r=await h(new Request(origin+'/api/finance-business'));assert.equal(r.status,200);assert.deepEqual(await r.json(),{connection:'ready',firebaseAuthorization:'required'});
   assert.equal((await handler(async()=>Response.json({error:'not allowed'},{status:401}))(new Request(origin+'/api/finance-business'))).status,502);
 });
+
+test('explicit historical recovery forwards through the same secure business proxy',async()=>{
+ const payload={action:'businessHistorySync',month:'2026-12'};
+ const response=await handler(async(_,opts)=>{assert.deepEqual(JSON.parse(opts.body),payload);return reply({historyRecovery:{checked:1,completed:1,pending:0}})})(make(payload));
+ assert.equal(response.status,200);assert.equal((await response.json()).historyRecovery.completed,1);
+});
