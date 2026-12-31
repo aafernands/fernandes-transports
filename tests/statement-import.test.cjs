@@ -219,3 +219,12 @@ test('P&L UI labels Statement import months, renders Imported bank statements wi
   assert.equal(vm.runInContext('statementOpen', ctx), false);
   assert.equal(vm.runInContext('statementQueue.length', ctx), 0);
 });
+
+test('P&L shows unclassified outflows openly with a link to Activity review', () => {
+  const dashSource = fs.readFileSync(path.join(__dirname, '../business/dashboard.js'), 'utf8');
+  assert.match(dashSource, /r\.reviewOut>0\?'<p class="report-note unclassified-note"><strong>Unclassified outflows: '/);
+  assert.match(dashSource, /metrics\+unclassified\+/);
+  assert.match(dashSource, /href="#transactions">Review them in Activity/);
+  const html = fs.readFileSync(path.join(__dirname, '../business/index.html'), 'utf8');
+  assert.match(html, /dashboard\.js\?v=20261230-statement-expenses/);
+});
