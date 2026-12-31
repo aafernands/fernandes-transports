@@ -100,6 +100,73 @@ function taxWorkspace(){
 }
 let mileageDraft=null,mileageType='trip',mileageLimit=30;
 let gridwiseFile=null,gridwiseConfig=null,gridwisePreview=null,gridwiseError='',gridwiseOpen=false,gridwiseEpoch=0,gridwiseShowAll=false;
+let statementOpen=false,statementQueue=[],statementError='',statementBusy=false,statementSeq=0;
+function clearStatements(){statementOpen=false;statementQueue=[];statementError='';statementBusy=false;statementSeq++;}
+function statementAccounts(){return (live?.accounts||[]).filter(a=>a&&a.accountKey&&a.currency==='USD');}
+function matchAccountKeyByLast4(last4){
+ const accts=statementAccounts();
+ if(last4){const exact=accts.find(a=>a.last4&&a.last4===last4);if(exact)return exact.accountKey;}
+ return accts.length===1?accts[0].accountKey:'';
+}
+function requestStatementPreview(item){
+ if(!item||!item.accountKey||!item.parsed?.rows?.length)return;
+ item.previewStatus='loading';item.previewError='';item.duplicates=null;item.duplicateCounts=null;
+ window.dispatchEvent(new CustomEvent('business-statement-preview',{detail:{id:item.id,payload:{
+  accountKey:item.accountKey,
+  fileHash:item.parsed.fileHash,
+  fileName:item.parsed.fileName,
+  bankFormat:item.parsed.bankFormat,
+  statementPeriod:item.parsed.statementPeriod,
+  openingBalanceCents:item.parsed.reconciliation?.openingBalanceCents??null,
+  closingBalanceCents:item.parsed.reconciliation?.closingBalanceCents??null,
+  reconciled:item.parsed.reconciliation?.reconciled??null,
+  rows:item.parsed.rows,
+ }}}));
+}
+function formatBankName(fmt){return fmt==='bofa'?'Bank of America':fmt==='capital-one'?'Capital One':'Generic bank';}
+function statementUploadPanel(){
+ const accts=statementAccounts();
+ const acctOptions=key=>'<option value="">Choose business account…</option>'+accts.map(a=>'<option value="'+escapeHTML(a.accountKey)+'"'+(a.accountKey===key?' selected':'')+'>'+escapeHTML(a.name)+(a.last4?' (••'+escapeHTML(a.last4)+')':'')+(a.institution?' — '+escapeHTML(a.institution):'')+'</option>').join('');
+ const cards=statementQueue.map(item=>{
+  const p=item.parsed,r=p.reconciliation,t=p.totals;
+  const dups=item.duplicates||[];
+  const selectedCount=item.selected.filter(Boolean).length;
+  const reconBadge=r.hasBalances
+   ?(r.reconciled
+     ?'<span class="statement-badge ok">Reconciled (Opening + Net = Closing)</span>'
+     :'<span class="statement-badge warn">Reconciliation mismatch: difference of '+money(r.differenceCents)+'</span>')
+   :'<span class="statement-badge muted">Balances not found on PDF — verify totals manually</span>';
+  const dupNote=item.previewStatus==='loading'?'<p class="statement-note">Checking against existing Plaid &amp; imported transactions…</p>'
+   :item.previewError?'<p class="tax-warning">'+escapeHTML(item.previewError)+'</p>'
+   :item.duplicateCounts?'<p class="statement-note">Duplicate check: '+item.duplicateCounts.newRows+' new'+(item.duplicateCounts.plaidDuplicates?', '+item.duplicateCounts.plaidDuplicates+' already in Plaid (auto-deselected)':'')+(item.duplicateCounts.statementDuplicates?', '+item.duplicateCounts.statementDuplicates+' already imported (auto-deselected)':'')+'.</p>':'';
+  const maxShow=item.showAll?p.rows.length:Math.min(p.rows.length,25);
+  const rowsHtml=p.rows.slice(0,maxShow).map((row,idx)=>{
+   const dup=dups[idx]||null;
+   const checked=item.selected[idx]?' checked':'';
+   const badge=dup==='plaid'?'<span class="statement-badge dup">In Plaid</span>':dup==='statement'?'<span class="statement-badge dup">Already imported</span>':'<span class="statement-badge ok">New</span>';
+   return '<tr class="'+(dup?'statement-row-dup':'')+'"><td><input type="checkbox" data-stmt-row="'+item.id+'" data-stmt-idx="'+idx+'" aria-label="Include transaction '+escapeHTML(row.description)+'"'+checked+'></td><td>'+escapeHTML(row.authorizedDate||row.date)+'</td><td>'+escapeHTML(row.description)+(row.authorizedDate&&row.authorizedDate!==row.date?'<small>Posted '+escapeHTML(row.date)+'</small>':'')+'</td><td class="num '+(row.amountCents>=0?'pos':'neg')+'">'+money(row.amountCents)+'</td><td>'+badge+'</td></tr>';
+  }).join('');
+  return '<div class="statement-card" data-stmt-card="'+item.id+'"><div class="statement-head"><div><strong>'+escapeHTML(p.fileName)+'</strong><small>'+escapeHTML(formatBankName(p.bankFormat))+' · '+escapeHTML(p.statementPeriod.start)+' to '+escapeHTML(p.statementPeriod.end)+(p.accountLast4?' · Detected ••'+escapeHTML(p.accountLast4):'')+'</small></div><button type="button" class="auth-button" data-stmt-dismiss="'+item.id+'">Discard</button></div>'
+   +'<label class="statement-acct-label">Business / tax account<select data-stmt-account="'+item.id+'">'+acctOptions(item.accountKey)+'</select></label>'
+   +'<div class="statement-recon">'+reconBadge+'<div class="statement-totals"><span>Deposits: <strong>'+money(t.depositsCents)+'</strong></span><span>Withdrawals: <strong>'+money(t.withdrawalsCents)+'</strong></span><span>Net: <strong>'+money(t.netActivityCents)+'</strong></span>'+(r.hasBalances?'<span>Opening: <strong>'+money(r.openingBalanceCents)+'</strong></span><span>Closing: <strong>'+money(r.closingBalanceCents)+'</strong></span>':'')+'</div></div>'
+   +dupNote
+   +'<div class="statement-select-bar"><button type="button" class="textlink" data-stmt-all="'+item.id+'">Select all new</button><button type="button" class="textlink" data-stmt-none="'+item.id+'">Deselect all</button><span>'+selectedCount+' of '+p.rows.length+' selected</span></div>'
+   +'<div class="table-wrap"><table class="statement-table"><thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'
+   +(p.rows.length>maxShow?'<p><button type="button" class="textlink" data-stmt-more="'+item.id+'">Show all '+p.rows.length+' rows</button></p>':'')
+   +'<div class="report-actions"><button type="button" class="auth-button primary" data-stmt-commit="'+item.id+'"'+(!item.accountKey||!selectedCount||authStatus==='working'?' disabled':'')+'>Confirm &amp; import '+selectedCount+' transaction'+(selectedCount===1?'':'s')+'</button></div></div>';
+ }).join('');
+ return '<section class="card statement-panel"><div class="section-head"><h2>Upload bank statements (PDF)</h2><button type="button" class="auth-button" data-stmt-toggle>Close</button></div>'
+  +'<p>Fill missing 2026 months by uploading digital PDF statements (Bank of America, Capital One, or other US banks). PDFs are read privately in your browser (max 10 MB each); nothing is saved until you review and confirm. Overlapping Plaid transactions are automatically skipped so nothing is counted twice.</p>'
+  +(accts.length?'<div class="statement-picker"><label class="auth-button" for="statementFiles">'+(statementBusy?'Reading PDF…':'Choose PDF statement(s)')+'</label><input id="statementFiles" type="file" accept="application/pdf,.pdf" multiple hidden></div>':'<p class="tax-warning">No assigned USD business or tax accounts found. Assign your business accounts in Fernandes Finances first.</p>')
+  +(statementError?'<p class="tax-warning" role="alert">'+escapeHTML(statementError)+'</p>':'')
+  +cards+'</section>';
+}
+function importedStatementsCard(){
+ const list=live?.statementImports||[];
+ if(!list.length)return '';
+ const rows=list.map(imp=>'<tr><td>'+escapeHTML(imp.accountName)+'<small>'+escapeHTML(imp.institution)+'</small></td><td>'+escapeHTML(imp.periodStart)+' – '+escapeHTML(imp.periodEnd)+'</td><td>'+imp.rowCount+' rows<small>'+escapeHTML(formatBankName(imp.bankFormat))+(imp.reconciled===true?' · Reconciled':imp.reconciled===false?' · Check balance':'')+'</small></td><td>'+(imp.statementKey?'<button type="button" class="auth-button" data-stmt-remove="'+escapeHTML(imp.statementKey)+'" data-stmt-label="'+escapeHTML(imp.accountName+' ('+imp.periodStart+' – '+imp.periodEnd+')')+'"'+(authStatus==='working'?' disabled':'')+'>Remove import</button>':'')+'</td></tr>').join('');
+ return card('Imported bank statements',null,null,'<p>Saved statement imports fill missing bank history across both Fernandes Transports and Fernandes Finances. Removing an import deletes only that statement’s rows and keeps all Plaid data intact.</p>'+table(['Account','Statement period','Details','Action'],rows));
+}
 function clearGridwise(){gridwiseEpoch++;gridwiseFile=null;gridwiseConfig=null;gridwisePreview=null;gridwiseError='';gridwiseOpen=false;gridwiseShowAll=false;}
 function gridwisePanel(m,working){
  const disabled=working?' disabled':'',file=gridwiseFile,config=gridwiseConfig,p=gridwisePreview;
@@ -168,7 +235,7 @@ function allocationCard(){
  const rows=a.parts.map(p=>'<div class="allocation-row"><span><i class="allocation-'+p.id+'" aria-hidden="true"></i>'+allocationLabels[p.id]+'</span><strong>'+money(p.amount)+'</strong></div>').join('');
  return '<details class="card daily-allocation" data-earnings-allocation><summary><strong>Where new earnings go</strong><small>'+(g.provisional?'Estimated allocation':'Suggested allocation')+'</small></summary>'+bar+(a.total?rows:'<p>No additional earnings estimated under the saved assumptions.</p>')+'<p>'+escapeHTML(reserveNote)+' No money has been moved.</p>'+warning+forecast+'</details>';
 }
-const coverageLabel=p=>p.future?'Future':!p.available?'Unavailable':p.complete?'Imported coverage':'Partial history';
+const coverageLabel=p=>p.future?'Future':!p.available?'Unavailable':p.coverageSource==='statement'?'Statement import':p.coverageSource==='statement-partial'?'Partial statement':p.complete?'Imported coverage':'Partial history';
 function profitReport(){
  const a=live.annual,annual=reportPeriod==='year',period=a?.periods.find(p=>p.month===selectedMonth);
  const available=annual?!!a?.available:period?period.available:live.complete;
@@ -177,14 +244,14 @@ function profitReport(){
  const title=annual?(a?.year||selectedMonth.slice(0,4)):selectedMonth;
  const notice=annual?(a?.available?'Available activity through '+a.through+' · '+a.periods.filter(p=>p.complete).length+' of '+a.periods.filter(p=>!p.future).length+' elapsed months have imported coverage. Missing months are not zero.':'No available activity for this year.'):(available?(period?.complete||!period&&live.complete?'Imported coverage':'Partial bank history; totals may change.'):'No available business history for this month.');
  const gap=annual&&a&&!a.complete;
- const history=annual?'<div class="report-actions"><button class="auth-button" type="button" data-auth="history-sync"'+(authStatus==='working'?' disabled':'')+'>Recover bank history</button>'+(available?'<button class="auth-button" type="button" data-profit-export>'+(gap?'Export available CSV':'Export CSV')+'</button>':'')+'</div>'+ (gap?'<p class="tax-warning">Incomplete bank history. These are partial totals, not a complete annual P&amp;L. Recovery can retrieve history Plaid still holds; it cannot extend an existing bank connection’s original history window.</p>':'')+(authMessage?'<p role="status">'+escapeHTML(authMessage)+'</p>':''):'';
- const coverage=annual&&a?.coverage?.length?card('Bank history coverage',null,null,'<p>Saved connection-level date ranges. Compare with January 1 and the report end date; confirm against statements. Other connected accounts with unassigned roles or missing history may also prevent complete coverage.</p>'+table(['Business / tax account','History begins','Through'],a.coverage.map(c=>'<tr><td>'+escapeHTML(c.name)+'<small>'+escapeHTML(c.institution)+'</small></td><td>'+escapeHTML(c.from||'Unknown')+'</td><td>'+escapeHTML(c.through||'Unknown')+'</td></tr>').join(''))+(gap?'<p class="report-note">If recovery still leaves missing months, obtain the missing bank statements. Do not disconnect accounts just to extend history; existing records and matches may be lost.</p>':'')+'<a class="textlink" href="https://fernandes-finances.vercel.app/finance.html#banks">Review connected accounts in Fernandes Finances →</a>'):'';
+ const history=annual?'<div class="report-actions"><button class="auth-button" type="button" data-stmt-toggle>'+(statementOpen?'Hide statement upload':'Upload bank statements')+'</button><button class="auth-button" type="button" data-auth="history-sync"'+(authStatus==='working'?' disabled':'')+'>Recover bank history</button>'+(available?'<button class="auth-button" type="button" data-profit-export>'+(gap?'Export available CSV':'Export CSV')+'</button>':'')+'</div>'+ (gap?'<p class="tax-warning">Incomplete bank history. These are partial totals, not a complete annual P&amp;L. Recovery can retrieve history Plaid still holds; it cannot extend an existing bank connection’s original history window.</p>':'')+(authMessage?'<p role="status">'+escapeHTML(authMessage)+'</p>':''):'';
+ const coverage=annual&&a?.coverage?.length?card('Bank history coverage',null,null,'<p>Saved connection-level date ranges. Compare with January 1 and the report end date; confirm against statements. Other connected accounts with unassigned roles or missing history may also prevent complete coverage.</p>'+table(['Business / tax account','History begins','Through'],a.coverage.map(c=>'<tr><td>'+escapeHTML(c.name)+'<small>'+escapeHTML(c.institution)+'</small></td><td>'+escapeHTML(c.from||'Unknown')+(c.statementPeriods?.length?'<small>Statements: '+c.statementPeriods.map(s=>escapeHTML(s.from)+'–'+escapeHTML(s.through)).join(', ')+'</small>':'')+'</td><td>'+escapeHTML(c.through||'Unknown')+'</td></tr>').join(''))+(gap?'<p class="report-note">If recovery still leaves missing months, obtain the missing bank statements. Do not disconnect accounts just to extend history; existing records and matches may be lost.</p>':'')+'<a class="textlink" href="https://fernandes-finances.vercel.app/finance.html#banks">Review connected accounts in Fernandes Finances →</a>'):'';
  const head='<section class="card report-header"><div class="section-head"><h2>Profit &amp; loss · '+escapeHTML(title)+'</h2>'+controls+'</div><p>'+escapeHTML(notice)+'</p>'+history+'</section>';
  const metrics='<div class="stats report-stats">'+liveMetric('Revenue','income',show(r?.revenue),'Classified posted income')+liveMetric('Operating expenses','expenses',show(r?.operating),'Excludes income tax and debt')+liveMetric('Operating result','profit',show(r?.result),'Revenue less operating expenses',true)+'</div>';
  let trend='';
  if(annual&&a){const periods=a.periods.filter(p=>p.available&&!p.future),missing=a.periods.filter(p=>!p.available&&!p.future),max=Math.max(1,...periods.flatMap(p=>[p.revenue,p.operating]));trend=card('Monthly performance',null,null,'<div class="report-legend"><span><i></i>Revenue</span><span><i></i>Expenses</span></div>'+periods.map(p=>'<div class="report-month"><div class="report-month-head"><strong>'+escapeHTML(new Date(p.month+'-01T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'}))+'</strong><small>'+coverageLabel(p)+'</small></div>'+[['revenue',p.revenue],['expenses',p.operating]].map(([kind,n])=>'<div class="report-bar-row"><div class="report-bar '+kind+'"><span style="width:'+Math.max(0,Math.min(100,n/max*100))+'%"></span></div><strong>'+money(n)+'</strong></div>').join('')+'<div class="report-month-result"><span>Operating result</span><strong>'+money(p.result)+'</strong></div></div>').join('')+(missing.length?'<details class="report-missing"><summary>'+missing.length+' unavailable month'+(missing.length===1?'':'s')+'</summary><p>'+missing.map(p=>escapeHTML(p.month)).join(', ')+'</p></details>':'')+(!periods.length?'<p>No months with available activity.</p>':''));}
  const details=available&&r?'<div class="layout">'+card('Revenue by source',null,null,breakdown(r.income))+card('Operating expenses',null,null,breakdown(r.expenses))+'</div>'+card('Excluded activity',null,null,'<details><summary>Owner transfers, taxes, debt and review</summary>'+table(['Type','Amount'],[['Owner transfers out',r.ownerOut],['Owner transfers in',r.ownerIn],['Tax payments',r.tax],['Debt payments',r.debt],['Tax reserve transfers in',r.reserveIn],['Tax reserve transfers out',r.reserveOut],['Other credits',r.credits],['Unclassified inflows',r.reviewIn],['Unclassified outflows',r.reviewOut]].map(([label,n])=>'<tr><td>'+label+'</td><td>'+money(n)+'</td></tr>').join(''))+'</details>'):'';
- return head+metrics+coverage+trend+(available&&r?.withheldPayoutFees?'<p class="report-note">Includes '+money(r.withheldPayoutFees)+' in withheld payout fees, counted in both revenue and expenses.</p>':'')+details+'<p class="report-note">Imported bank activity only. Reconcile annual statements and deductions before using this report for tax filing.</p>';
+ return head+(statementOpen?statementUploadPanel():'')+metrics+coverage+importedStatementsCard()+trend+(available&&r?.withheldPayoutFees?'<p class="report-note">Includes '+money(r.withheldPayoutFees)+' in withheld payout fees, counted in both revenue and expenses.</p>':'')+details+'<p class="report-note">Imported bank activity only. Reconcile annual statements and deductions before using this report for tax filing.</p>';
 }
 function annualCSV(a){
  if(!a?.available||!a.report)return '';
@@ -228,8 +295,20 @@ window.addEventListener('business-state',e=>{
  if(status==='signedOut'||status==='error'||(live?.taxWorkspace?.settings&&taxDraft?.revision!==live.taxWorkspace.settings.revision))taxDraft=null;
  if(status==='signedOut'||status==='error'||message==='Mileage log saved.')mileageDraft=null;
  if(status==='signedOut'||status==='error'||message?.startsWith('Gridwise import complete'))clearGridwise();
+ if(status==='signedOut'||status==='error')clearStatements();
+ if(status==='ready'&&message?.startsWith('Statement imported:'))statementQueue=statementQueue.filter(q=>!q.committing);
  if(gridwisePreview&&message&&status==='ready'&&message.includes('changed in another session'))gridwiseError='The saved log changed. Reload the log and preview your CSV again.';
  renderAuth();if(current!=='tools')render(false);
+});
+window.addEventListener('business-statement-preview-result',e=>{
+ const d=e.detail||{};const item=statementQueue.find(x=>x.id===d.id);if(!item)return;
+ item.previewStatus='done';
+ if(d.error){item.previewError=d.error;}
+ else{
+  item.duplicates=d.duplicates||[];item.duplicateCounts=d.counts||null;
+  item.selected=item.parsed.rows.map((_,i)=>!item.duplicates[i]);
+ }
+ render(false);
 });
 let current;
 function render(scroll=true){
@@ -257,6 +336,39 @@ document.addEventListener('input',e=>{
  for(const name of ['targetAmount','targetDate','weeklyIncome','reserveRate'])taxDraft[name]=form.elements.namedItem(name).value;
 });
 document.addEventListener('change',async e=>{
+ if(e.target.id==='statementFiles'){
+  const files=[...(e.target.files||[])];e.target.value='';
+  if(!files.length)return;
+  statementBusy=true;statementError='';render(false);
+  const errors=[];
+  for(const file of files){
+   try{
+    if(typeof StatementImport==='undefined')throw new Error('Statement reader is not loaded. Reload this page.');
+    const parsed=await StatementImport.parsePdfFile(file);
+    const id='s'+(++statementSeq);
+    const accountKey=matchAccountKeyByLast4(parsed.accountLast4);
+    const item={id,parsed,accountKey,selected:parsed.rows.map(()=>true),duplicates:null,duplicateCounts:null,previewStatus:'idle',previewError:'',showAll:false,committing:false};
+    statementQueue.push(item);
+    if(accountKey)requestStatementPreview(item);
+   }catch(err){
+    errors.push((file.name||'PDF')+': '+(err?.message||'Could not read PDF statement.'));
+   }
+  }
+  statementBusy=false;statementError=errors.join(' ');render(false);return;
+ }
+ const acctSel=e.target.closest?.('[data-stmt-account]');
+ if(acctSel){
+  const item=statementQueue.find(x=>x.id===acctSel.dataset.stmtAccount);
+  if(item){item.accountKey=acctSel.value;item.duplicates=null;item.duplicateCounts=null;item.previewError='';item.previewStatus='idle';if(item.accountKey)requestStatementPreview(item);render(false);}
+  return;
+ }
+ const rowCb=e.target.closest?.('[data-stmt-row]');
+ if(rowCb){
+  const item=statementQueue.find(x=>x.id===rowCb.dataset.stmtRow);
+  const idx=Number(rowCb.dataset.stmtIdx);
+  if(item&&Number.isInteger(idx)&&idx>=0&&idx<item.selected.length){item.selected[idx]=rowCb.checked;render(false);}
+  return;
+ }
  if(e.target.id!=='gridwiseFile'||!live?.mileage)return;
  const file=e.target.files?.[0];if(!file)return;
  const epoch=++gridwiseEpoch;gridwisePreview=null;gridwiseError='';
@@ -274,6 +386,35 @@ document.addEventListener('submit',e=>{
 });
 $('closeMore').addEventListener('click',()=>$('moreDialog').close());
 document.addEventListener('click',async e=>{
+ if(e.target.closest('[data-stmt-toggle]')){statementOpen=!statementOpen;render(false);return;}
+ const stmtDismiss=e.target.closest('[data-stmt-dismiss]');if(stmtDismiss){statementQueue=statementQueue.filter(x=>x.id!==stmtDismiss.dataset.stmtDismiss);render(false);return;}
+ const stmtAll=e.target.closest('[data-stmt-all]');if(stmtAll){const item=statementQueue.find(x=>x.id===stmtAll.dataset.stmtAll);if(item){item.selected=item.parsed.rows.map((_,i)=>!(item.duplicates&&item.duplicates[i]));render(false);}return;}
+ const stmtNone=e.target.closest('[data-stmt-none]');if(stmtNone){const item=statementQueue.find(x=>x.id===stmtNone.dataset.stmtNone);if(item){item.selected=item.parsed.rows.map(()=>false);render(false);}return;}
+ const stmtMore=e.target.closest('[data-stmt-more]');if(stmtMore){const item=statementQueue.find(x=>x.id===stmtMore.dataset.stmtMore);if(item){item.showAll=true;render(false);}return;}
+ const stmtCommit=e.target.closest('[data-stmt-commit]');if(stmtCommit&&authStatus==='ready'&&live){
+  const item=statementQueue.find(x=>x.id===stmtCommit.dataset.stmtCommit);
+  if(!item||!item.accountKey)return;
+  const rows=item.parsed.rows.filter((_,i)=>item.selected[i]);
+  if(!rows.length)return;
+  item.committing=true;
+  window.dispatchEvent(new CustomEvent('business-statement-import',{detail:{
+   accountKey:item.accountKey,
+   fileHash:item.parsed.fileHash,
+   fileName:item.parsed.fileName,
+   bankFormat:item.parsed.bankFormat,
+   statementPeriod:item.parsed.statementPeriod,
+   openingBalanceCents:item.parsed.reconciliation?.openingBalanceCents??null,
+   closingBalanceCents:item.parsed.reconciliation?.closingBalanceCents??null,
+   reconciled:item.parsed.reconciliation?.reconciled??null,
+   rows,
+  }}));
+  return;
+ }
+ const stmtRem=e.target.closest('[data-stmt-remove]');if(stmtRem&&authStatus==='ready'&&live){
+  if(!confirm('Remove statement import for '+(stmtRem.dataset.stmtLabel||'this period')+'? Only this statement’s transactions will be deleted.'))return;
+  window.dispatchEvent(new CustomEvent('business-statement-remove',{detail:{statementKey:stmtRem.dataset.stmtRemove}}));
+  return;
+ }
  if(e.target.closest('[data-gridwise-show-all]')){gridwiseShowAll=true;render(false);return;}
  if(e.target.closest('[data-gridwise-toggle]')){gridwiseOpen=!gridwiseOpen;render(false);return;}
  if(e.target.closest('[data-gridwise-commit]')&&authStatus==='ready'&&live?.mileage&&gridwisePreview?.records.length){if(gridwisePreview.revision!==live.mileage.revision||gridwisePreview.year!==live.mileage.year){gridwiseError='The mileage log changed; preview again.';gridwisePreview=null;render(false);return;}window.dispatchEvent(new CustomEvent('business-gridwise-import',{detail:{revision:gridwisePreview.revision,records:gridwisePreview.records}}));return;}

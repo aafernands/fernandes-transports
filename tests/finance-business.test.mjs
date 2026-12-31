@@ -61,3 +61,16 @@ test('explicit historical recovery forwards through the same secure business pro
  const response=await handler(async(_,opts)=>{assert.deepEqual(JSON.parse(opts.body),payload);return reply({historyRecovery:{checked:1,completed:1,pending:0}})})(make(payload));
  assert.equal(response.status,200);assert.equal((await response.json()).historyRecovery.completed,1);
 });
+
+test('statement import and preview actions permit large payloads and forward safely', async () => {
+  const body = { action: 'businessStatementImport', month: '2026-01', rows: ['x'.repeat(14000)] };
+  const resp = await handler(async (_, opts) => {
+    assert.deepEqual(JSON.parse(opts.body), body);
+    return reply({ statementImportResult: { imported: 1 } });
+  })(make(body));
+  assert.equal(resp.status, 200);
+  const rm = await handler(async () => reply({ statementRemoveResult: { removed: 1 } }))(
+    make({ action: 'businessStatementRemove', month: '2026-01', statementKey: 'a'.repeat(64) })
+  );
+  assert.equal(rm.status, 200);
+});

@@ -64,3 +64,32 @@ main{width:100%;max-width:1540px;min-width:0;margin:0 auto;padding:34px 38px 28p
 .business-focus-rows strong{display:block;margin-top:5px;font-size:clamp(18px,4vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
 .report-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.report-actions button:disabled{opacity:.55;cursor:not-allowed}.report-header .tax-warning{margin:8px 0}.card td small{display:block;color:var(--muted);margin-top:3px}
+
+
+/* PDF bank statement import */
+.statement-panel{border:1px solid var(--line)}
+.statement-picker{margin:12px 0}
+.statement-picker label.auth-button{display:inline-flex;align-items:center;cursor:pointer}
+.statement-card{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fafbf9}
+.statement-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+.statement-head small{display:block;color:var(--muted);margin-top:2px}
+.statement-acct-label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;margin:8px 0 12px}
+.statement-acct-label select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;max-width:460px}
+.statement-recon{margin:8px 0 10px;padding:10px 12px;border-radius:10px;background:#f1f4f0}
+.statement-totals{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:13px;color:var(--muted)}
+.statement-totals strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.statement-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.statement-badge.ok{background:#e4f3ea;color:#14532d}
+.statement-badge.warn{background:#fef3c7;color:#92400e}
+.statement-badge.dup{background:#e5e7eb;color:#374151}
+.statement-badge.muted{background:#eef0ed;color:#4b5563}
+.statement-note{font-size:13px;color:var(--muted);margin:6px 0}
+.statement-select-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:8px 0;font-size:13px;color:var(--muted)}
+.statement-table{width:100%;border-collapse:collapse;font-size:13px}
+.statement-table th,.statement-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.statement-table td.num,.statement-table th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.statement-table td.pos{color:#15803d;font-weight:600}
+.statement-table td.neg{color:#b91c1c;font-weight:600}
+.statement-row-dup{opacity:.58}
+.auth-button.primary{background:#154737;color:#fff;border-color:#154737}
+.auth-button.primary:disabled{opacity:.5}

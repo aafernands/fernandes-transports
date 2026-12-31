@@ -7,6 +7,7 @@ const ACTIONS = new Set([
   'businessSnapshot', 'businessSync', 'businessHistorySync', 'businessReview', 'businessSeen',
   'businessTaxSave', 'businessTaxRead', 'businessMileageRead',
   'businessMileageSave', 'businessMileageImport',
+  'businessStatementPreview', 'businessStatementImport', 'businessStatementRemove',
 ]);
 const json = (body, status = 200) => Response.json(body, {
   status,
@@ -53,7 +54,7 @@ export function createProxy({
       if (!data || typeof data !== 'object' || Array.isArray(data) ||
           !ACTIONS.has(data.action) || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(data.month || ''))
         return json({ error: 'Invalid business request.' }, 400);
-      if (data.action !== 'businessMileageImport' && bytes > 12000)
+      if (!['businessMileageImport', 'businessStatementPreview', 'businessStatementImport'].includes(data.action) && bytes > 12000)
         return json({ error: 'Request too large.' }, 413);
     }
     try {

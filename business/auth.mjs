@@ -34,10 +34,11 @@ async function reload(action=location.hash==='#mileage'?'businessMileageRead':'b
   let data;try{data=await response.json();}catch{throw new Error('The secure connection returned an unexpected response. Reload this page and try again.');}
   if(g!==generation||auth.currentUser!==user)return;
   if(response.status===401||response.status===403){const auto=initialHandoff();first=false;if(auto){beginLogin();return;}signedOut('Sign in through your secure workspace.');return;}
-  if(!response.ok)throw new Error(data.code==='BUSINESS_UPSTREAM_UNAVAILABLE'?'The secure finance connection is unavailable. Reload before retrying any submitted update.':response.status===409?(mileageAction?'Mileage log changed in another session. Reload and preview again.':'Bank data changed in another session. Reload and try again.'):action==='businessMileageImport'?'Gridwise import could not be saved. No new records were confirmed. Reload before retrying.':'The requested business update could not be completed. Try again.');
+  if(!response.ok)throw new Error(data.code==='BUSINESS_UPSTREAM_UNAVAILABLE'?'The secure finance connection is unavailable. Reload before retrying any submitted update.':response.status===409?(mileageAction?'Mileage log changed in another session. Reload and preview again.':'Bank data changed in another session. Reload and try again.'):action==='businessMileageImport'?'Gridwise import could not be saved. No new records were confirmed. Reload before retrying.':action==='businessStatementImport'?'Bank statement import could not be saved. No new transactions were confirmed. Reload before retrying.':action==='businessStatementRemove'?'Could not remove the statement import. Reload and try again.':'The requested business update could not be completed. Try again.');
   first=false;clearFlow();
   lastData=mileageAction?{...(previous||{month,mileageOnly:true}),mileage:data.mileage}:data;busy=false;
-  const message=action==='businessHistorySync'?(data.historyRecovery?.checked===0?'No assigned business bank connections to check.':data.syncFailed||data.historyRecovery?.pending?'History recovery partially completed. Some banks need another attempt. Saved records were kept.':data.annual?.complete?'Historical recovery completed; review report coverage.':'Available history recovered. Some dates still lack verified coverage; review the P&L.'):action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':action==='businessMileageSave'?'Mileage log saved.':action==='businessMileageImport'?'Gridwise import complete: '+data.importResult.imported+' saved, '+data.importResult.duplicates+' duplicate and '+data.importResult.overlaps+' overlapping rows skipped.':'';
+  const stmtMsg=action==='businessStatementImport'&&data.statementImportResult?('Statement imported: '+data.statementImportResult.imported+' added'+(data.statementImportResult.skippedPlaid?', '+data.statementImportResult.skippedPlaid+' already in Plaid skipped':'')+(data.statementImportResult.skippedStatement?', '+data.statementImportResult.skippedStatement+' already imported skipped':'')+'.'):action==='businessStatementRemove'&&data.statementRemoveResult?('Statement import removed ('+data.statementRemoveResult.removed+' transactions deleted).'):'';
+  const message=stmtMsg||(action==='businessHistorySync'?(data.historyRecovery?.checked===0?'No assigned business bank connections to check.':data.syncFailed||data.historyRecovery?.pending?'History recovery partially completed. Some banks need another attempt. Saved records were kept.':data.annual?.complete?'Historical recovery completed; review report coverage.':'Available history recovered. Some dates still lack verified coverage; review the P&L.'):action==='businessSync'?(data.syncFailed?'Some business bank connections could not sync. Saved data was kept.':data.syncCompleted===0?'No explicitly assigned business connections to sync.':'Business bank sync completed.'):action==='businessReview'?'Category saved.':action==='businessSeen'?'Transaction marked seen.':action==='businessTaxSave'?'Business tax reserve plan saved.':action==='businessMileageSave'?'Mileage log saved.':action==='businessMileageImport'?'Gridwise import complete: '+data.importResult.imported+' saved, '+data.importResult.duplicates+' duplicate and '+data.importResult.overlaps+' overlapping rows skipped.':'');
   emit('ready',lastData,message);
   if(!mileageAction&&location.hash==='#mileage')reload('businessMileageRead');
   else if(mileageAction&&location.hash!=='#mileage'&&lastData.mileageOnly)reload('businessSnapshot');
@@ -79,7 +80,7 @@ document.addEventListener('change',e=>{if(e.target.id==='businessMonth'&&/^20\d{
 if(new URLSearchParams(location.search).has('workspace_error')){first=false;clearFlow();signedOut('Workspace sign-in could not be completed. Try again.');}else reload();
 
 // Quiet stored-snapshot refresh: no Plaid calls.
-function canPollSnapshot(){return ['', '#overview','#transactions','#income','#expenses','#profit','#taxes','#accounts','#rules'].includes(location.hash)&&document.visibilityState==='visible'&&!busy&&!!lastData&&!lastData.mileageOnly&&!!auth.currentUser&&!document.querySelector('#businessTaxForm[data-dirty=true],dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&![...document.querySelectorAll('[data-business-review] select')].some(s=>s.value!==(s.querySelector('option[selected]')?.value||''));}
+function canPollSnapshot(){return ['', '#overview','#transactions','#income','#expenses','#profit','#taxes','#accounts','#rules'].includes(location.hash)&&document.visibilityState==='visible'&&!busy&&!!lastData&&!lastData.mileageOnly&&!!auth.currentUser&&!document.querySelector('#businessTaxForm[data-dirty=true],.statement-panel,dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&![...document.querySelectorAll('[data-business-review] select')].some(s=>s.value!==(s.querySelector('option[selected]')?.value||''));}
 async function pollSnapshot(){
  if(polling||!canPollSnapshot())return;
  polling=true;const g=generation,user=auth.currentUser,selected=month;
@@ -102,6 +103,25 @@ document.addEventListener('visibilitychange',pollSnapshot);
 window.addEventListener('hashchange',()=>{if(busy||!auth.currentUser)return;if(location.hash==='#mileage'&&!lastData?.mileage)reload('businessMileageRead');else if(location.hash!=='#mileage'&&(!lastData||lastData.mileageOnly))reload('businessSnapshot');});
 
 window.addEventListener('business-gridwise-import',e=>{if(location.hash==='#mileage'&&!busy&&lastData?.mileage)reload('businessMileageImport',e.detail);});
+
+window.addEventListener('business-statement-preview',async e=>{
+ const detail=e.detail||{};const user=auth.currentUser;if(!user||!detail.payload)return;
+ try{
+  const token=await user.getIdToken();
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'businessStatementPreview',month,...detail.payload}),cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(30000)});
+  let data;try{data=await response.json();}catch{data={};}
+  if(!response.ok){
+   const msg=data.code==='BUSINESS_UPSTREAM_UNAVAILABLE'?'The secure finance endpoint is temporarily unavailable. Try again in a moment.':(data.error||'Could not check for duplicates right now.');
+   window.dispatchEvent(new CustomEvent('business-statement-preview-result',{detail:{id:detail.id,error:msg}}));
+   return;
+  }
+  window.dispatchEvent(new CustomEvent('business-statement-preview-result',{detail:{id:detail.id,duplicates:data.duplicates||[],counts:data.counts||null}}));
+ }catch{
+  window.dispatchEvent(new CustomEvent('business-statement-preview-result',{detail:{id:detail.id,error:'Could not reach the finance server to check duplicates. You can still review and retry.'}}));
+ }
+});
+window.addEventListener('business-statement-import',e=>{if(!busy&&lastData)reload('businessStatementImport',e.detail);});
+window.addEventListener('business-statement-remove',e=>{if(!busy&&lastData)reload('businessStatementRemove',e.detail);});
 
 // Verify revocation even on other tabs without querying bank data.
 async function checkSession(){if(!auth.currentUser||!lastData||document.visibilityState!=='visible')return;try{const r=await fetch('/api/workspace-auth?action=status',{credentials:'same-origin',cache:'no-store'});if(r.status===401)signedOut('Your secure session has expired.');}catch{}}
