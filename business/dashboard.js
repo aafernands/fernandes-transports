@@ -14,6 +14,7 @@ const icons = {
  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>'
 };
+icons['tax-estimator']=icons.taxes;
 const icon = id => '<span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24">'+icons[id]+'</svg></span>';
 const pages = [
  ['overview','Overview','Business cash flow and operating performance.'],
@@ -23,6 +24,7 @@ const pages = [
  ['profit','Profit & loss','Review business income and expenses.'],
  ['taxes','Tax management','Track tax reserves and estimated payments.'],
  ['accounts','Connected accounts','Manage business-only banking connections.'],
+ ['tax-estimator','2026 tax estimator','Compare vehicle deductions and estimate federal and New Jersey taxes.'],
  ['mileage','Mileage','Track work-related trips and vehicle expenses.'],
  ['rules','Transaction rules','Automatically classify recurring activity.'],
  ['tools','Delivery tools','Copy and customize messages for your customers.']
@@ -56,6 +58,7 @@ const pagesHTML={
  expenses:()=>card('Expense categories',null,null,table(['Category','Amount'],['Fuel','Vehicle maintenance','Insurance','Tolls & parking','Subscriptions','Other business expenses'].map(x=>'<tr><td>'+x+'</td><td>—</td></tr>').join(''))),
  profit:()=>metrics()+card('Profit & loss',null,null,empty('profit','No financial data','A business-only report will exclude internal transfers and show owner draws separately.')),
  taxes:()=>'<div class="stats">'+metric('Tax reserve balance','reserve','Not connected')+metric('Estimated tax payments','taxes','Not connected')+metric('Tax set-asides','income','Not connected')+'</div>'+pending('taxes','Tax activity','This view will show confirmed transfers into your reserve and payment records, without generating tax estimates from incomplete data.'),
+ 'tax-estimator':()=>card('2026 tax estimator',null,null,empty('taxes',authStatus==='signedOut'?'Sign in to estimate taxes':'Loading 2026 records','The estimator uses the annual business P&L and mileage log.')),
  accounts:()=>card('Business accounts',null,null,accountRows())+pending('accounts','Bank connection','Existing Plaid connections will be reused after business-account authorization is configured. No duplicate linking required for accounts already connected.'),
  mileage:()=>card('Mileage tracker',null,null,empty('mileage',authStatus==='signedOut'?'Sign in to log business mileage':authStatus==='error'?'Mileage connection unavailable':'Loading mileage records',authStatus==='error'?'Retry to retrieve your saved mileage.':'Your trips and vehicle costs are stored securely in your workspace.')),
  rules:()=>pending('rules','Transaction rules','Existing classification rules will be reused for eligible business transactions.'),
@@ -268,7 +271,8 @@ const livePages={
  income:()=>card('Classified income sources',null,null,breakdown(live.report.income)),
  expenses:()=>card('Classified operating expenses',null,null,breakdown(live.report.expenses)),
  profit:profitReport,
- taxes:taxWorkspace,
+ taxes:()=>card('2026 tax estimator','tax-estimator','Open estimator','<p>Compare mileage and actual vehicle costs, then estimate federal and New Jersey income taxes and self-employment tax.</p>')+taxWorkspace(),
+ 'tax-estimator':()=>live.estimateMileage&&live.annual?.year==='2026'?renderTaxEstimator(live):pagesHTML['tax-estimator'](),
  mileage:mileageWorkspace,
  rules:()=>card('Transaction rules',null,null,'<p>Your saved business transaction rules are applied by the finance server. Create or edit those rules in Fernandes Finances.</p><a class="textlink" href="https://fernandes-finances.vercel.app/finance.html#rules">Manage transaction rules →</a>')
 };
@@ -277,7 +281,7 @@ function renderAuth(){
  const button=(action,label)=>'<button class="auth-button" data-auth="'+action+'">'+label+'</button>';
  if((authStatus==='ready'||authStatus==='working')&&live){
    const working=authStatus==='working';
-   controls.innerHTML='<input type="month" id="businessMonth" aria-label="Selected month" value="'+escapeHTML(selectedMonth)+'"'+(working?' disabled':'')+'>'+(working?'<span class="preview"><span></span> Working</span>':(live.mileageOnly?'':button('sync','Sync banks'))+button('refresh','Reload'))+button('logout','Sign out');
+   controls.innerHTML=location.hash==='#tax-estimator'?'<span class="preview">Tax year 2026</span>'+(working?'<span class="preview">Loading</span>':button('refresh','Reload records'))+button('logout','Sign out'):'<input type="month" id="businessMonth" aria-label="Selected month" value="'+escapeHTML(selectedMonth)+'"'+(working?' disabled':'')+'>'+(working?'<span class="preview"><span></span> Working</span>':(live.mileageOnly?'':button('sync','Sync banks'))+button('refresh','Reload'))+button('logout','Sign out');
    const stamp=live.asOf?new Date(live.asOf).toLocaleString():'No bank snapshot';
    if(live.mileageOnly){notice.innerHTML='<strong>Secure mileage workspace</strong><span>'+escapeHTML(authMessage||'Mileage records are independent of bank synchronization.')+'</span>';return;}
    notice.innerHTML='<strong>Business accounts only</strong><span>Saved bank data: '+escapeHTML(stamp)+(live.complete?' · Sync banks to update transactions.':' · Coverage incomplete; totals may be unavailable.')+(authMessage?' · '+escapeHTML(authMessage):'')+'</span>';
@@ -316,6 +320,7 @@ function render(scroll=true){
  const requested=location.hash.slice(1);
  const page=pages.find(p=>p[0]===requested)||pages[0];
  current=page[0];
+ renderAuth();
  $('title').textContent=page[1];$('subtitle').textContent=page[2];
  $('nav').innerHTML='<div class="group-title">Workspace</div>'+pages.slice(0,7).map(p=>navLink(p,current)).join('')+'<div class="group-title">Operations</div>'+pages.slice(7).map(p=>navLink(p,current)).join('');
  const mobileIds=['overview','transactions','profit','mileage'];

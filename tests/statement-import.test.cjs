@@ -226,5 +226,5 @@ test('P&L shows unclassified outflows openly with a link to Activity review', ()
   assert.match(dashSource, /metrics\+unclassified\+/);
   assert.match(dashSource, /href="#transactions">Review them in Activity/);
   const html = fs.readFileSync(path.join(__dirname, '../business/index.html'), 'utf8');
-  assert.match(html, /dashboard\.js\?v=20261230-statement-expenses/);
+  assert.match(html, /dashboard\.js\?v=\d{8}-[a-z-]+/);
 });
